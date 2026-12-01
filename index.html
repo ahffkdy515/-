@@ -83,22 +83,48 @@
       background: #94a3b8;
     }
 
-    /* PDF Page Wrapper & TextLayer Alignment */
-    #pdfPageWrapper {
+    /* PDF Continuous Scroll Container & Page Slots */
+    #pdfPagesContainer {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      width: max-content;
+      min-width: 100%;
+      padding-bottom: 24px;
+    }
+    #pdfPagesContainer.hidden {
+      display: none;
+    }
+    .pdf-page-slot {
       position: relative;
-      display: inline-block;
       background: #ffffff;
       box-shadow: 0 6px 24px rgba(15, 23, 42, 0.14);
       border-radius: 6px;
       overflow: hidden;
-      margin: 0 auto;
+      flex-shrink: 0;
     }
-    #pdfCanvas {
-      display: block;
-    }
-    #pdfTextLayer {
+    .pdf-page-placeholder {
       position: absolute;
       inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 600;
+      color: #94a3b8;
+      pointer-events: none;
+      user-select: none;
+    }
+    .pdf-page-slot canvas {
+      display: block;
+      position: relative;
+      z-index: 1;
+    }
+    .pdf-text-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
       overflow: hidden;
       opacity: 0.25;
       line-height: 1.0;
@@ -106,15 +132,15 @@
       -webkit-user-select: text;
       cursor: text;
     }
-    #pdfTextLayer span,
-    #pdfTextLayer br {
+    .pdf-text-layer span,
+    .pdf-text-layer br {
       color: transparent;
       position: absolute;
       white-space: pre;
       cursor: text;
       transform-origin: 0% 0%;
     }
-    #pdfTextLayer ::selection {
+    .pdf-text-layer ::selection {
       background: rgba(94, 53, 177, 0.35);
       color: transparent;
     }
@@ -273,6 +299,11 @@
       </button>
       <input type="file" id="pdfFileInput" accept="application/pdf,.pdf" class="hidden" onchange="handlePdfFileSelect(event)" />
 
+      <button type="button" id="btnCloudOpen" onclick="openCloudModal()"
+        class="px-2.5 py-1.5 rounded-lg bg-[#e1f5fe] hover:bg-[#b3e5fc] text-[#01579b] border border-[#81d4fa] text-xs sm:text-sm font-semibold transition cursor-pointer">
+        ☁️ 클라우드 동기화
+      </button>
+
       <button type="button" onclick="exportBackupJson()"
         class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs sm:text-sm font-semibold transition cursor-pointer">
         📤 백업
@@ -355,10 +386,10 @@
       </div>
 
       <!-- PDF Scroll Viewport / Drag & Drop Zone -->
-      <div id="pdfScrollArea" class="flex-1 overflow-auto p-3 sm:p-5 relative flex flex-col items-center">
+      <div id="pdfScrollArea" class="flex-1 overflow-auto p-3 sm:p-5 relative flex flex-col">
         <!-- Empty State (before PDF loaded) -->
         <div id="pdfEmptyState"
-          class="my-auto max-w-md w-full bg-white rounded-2xl border-2 border-dashed border-slate-300 p-8 text-center shadow-sm flex flex-col items-center gap-4">
+          class="m-auto max-w-md w-full bg-white rounded-2xl border-2 border-dashed border-slate-300 p-8 text-center shadow-sm flex flex-col items-center gap-4">
           <div class="w-16 h-16 rounded-2xl bg-blue-50 text-[#1565c0] flex items-center justify-center text-3xl">
             📄
           </div>
@@ -381,11 +412,8 @@
           </div>
         </div>
 
-        <!-- Rendered PDF Page Container -->
-        <div id="pdfPageWrapper" class="hidden">
-          <canvas id="pdfCanvas"></canvas>
-          <div id="pdfTextLayer" class="textLayer"></div>
-        </div>
+        <!-- Continuous Scroll PDF Pages Container -->
+        <div id="pdfPagesContainer" class="hidden"></div>
       </div>
     </section>
 
@@ -413,77 +441,24 @@
 
       <!-- ==================== TAB 1: OMR REALTIME GRADING ==================== -->
       <div id="panelOmr" class="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <!-- Test & Part Controls -->
-        <div class="p-3 border-b border-slate-200 bg-white space-y-2.5 shrink-0">
-          <!-- Row 1: Test Select + Reset -->
-          <div class="flex items-center gap-2">
+        <!-- Test & Settings Controls -->
+        <div class="p-2.5 border-b border-slate-200 bg-white shrink-0">
+          <div class="flex items-center gap-1.5 flex-wrap">
             <select id="testSelect" onchange="onTestChange()"
-              class="flex-1 py-2 px-3 rounded-lg border-2 border-[#90caf9] bg-white font-bold text-sm text-slate-800 focus:outline-none focus:border-[#1565c0] cursor-pointer">
+              class="flex-1 min-w-[160px] py-2 px-3 rounded-lg border-2 border-[#90caf9] bg-white font-bold text-sm text-slate-800 focus:outline-none focus:border-[#1565c0] cursor-pointer">
             </select>
-            <button type="button" onclick="confirmResetCurrentTest()"
-              class="px-2.5 py-2 rounded-lg bg-white hover:bg-red-50 text-red-600 border border-red-200 text-xs font-bold shrink-0 transition">
-              🔄 회차 초기화
-            </button>
-          </div>
-
-          <!-- Row 2: Part Quick-Jump Buttons -->
-          <div class="grid grid-cols-4 gap-1.5">
-            <button type="button" id="partBtnAll" onclick="selectPartFilter('all')"
-              class="py-1.5 rounded-lg text-xs font-bold border transition bg-[#e3f2fd] text-[#1565c0] border-[#90caf9]">
-              전체
-            </button>
-            <button type="button" id="partBtn5" onclick="selectPartFilter('p5')"
-              class="py-1.5 rounded-lg text-xs font-bold border transition bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100">
-              Part 5
-            </button>
-            <button type="button" id="partBtn6" onclick="selectPartFilter('p6')"
-              class="py-1.5 rounded-lg text-xs font-bold border transition bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100">
-              Part 6
-            </button>
-            <button type="button" id="partBtn7" onclick="selectPartFilter('p7')"
-              class="py-1.5 rounded-lg text-xs font-bold border transition bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100">
-              Part 7
-            </button>
-          </div>
-
-          <!-- Row 3: Mode Toggles -->
-          <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-2.5 py-2 rounded-lg border border-slate-200">
-            <div class="flex items-center gap-3 flex-wrap">
-              <label class="inline-flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 select-none">
-                <input type="checkbox" id="chkInstantGrade" checked onchange="toggleInstantGrade()"
-                  class="w-4 h-4 accent-[#1565c0] rounded cursor-pointer" />
-                즉시 채점 모드
-              </label>
-              <label class="inline-flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 select-none">
-                <input type="checkbox" id="chkAutoSaveWrong" checked onchange="toggleAutoSaveWrong()"
-                  class="w-4 h-4 accent-[#e65100] rounded cursor-pointer" />
-                오답 자동 저장
-              </label>
-            </div>
             <button type="button" id="btnGradeAll" onclick="gradeCurrentTestExamMode()"
-              class="hidden px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+              class="hidden px-2.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm shrink-0 transition cursor-pointer">
               ✅ 채점하기
             </button>
-          </div>
-
-          <!-- Row 4: Live Score Bar -->
-          <div class="grid grid-cols-4 gap-1.5 text-center">
-            <div class="bg-emerald-50 border border-emerald-200 rounded-lg py-1.5 px-1">
-              <div class="text-[11px] text-emerald-700 font-semibold">맞음</div>
-              <div id="scoreCorrect" class="text-sm font-bold text-emerald-800">0</div>
-            </div>
-            <div class="bg-red-50 border border-red-200 rounded-lg py-1.5 px-1">
-              <div class="text-[11px] text-red-700 font-semibold">틀림</div>
-              <div id="scoreWrong" class="text-sm font-bold text-red-800">0</div>
-            </div>
-            <div class="bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-1">
-              <div class="text-[11px] text-slate-600 font-semibold">푼 문제</div>
-              <div id="scoreSolved" class="text-sm font-bold text-slate-800">0 / 100</div>
-            </div>
-            <div class="bg-blue-50 border border-blue-200 rounded-lg py-1.5 px-1">
-              <div class="text-[11px] text-blue-700 font-semibold">정답률</div>
-              <div id="scoreRate" class="text-sm font-bold text-[#1565c0]">0%</div>
-            </div>
+            <button type="button" onclick="openSettingsModal()"
+              class="px-2.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold shrink-0 transition cursor-pointer">
+              ⚙️ 설정
+            </button>
+            <button type="button" onclick="confirmResetCurrentTest()"
+              class="px-2.5 py-2 rounded-lg bg-white hover:bg-red-50 text-red-600 border border-red-200 text-xs font-bold shrink-0 transition cursor-pointer">
+              🔄 회차 초기화
+            </button>
           </div>
         </div>
 
@@ -631,7 +606,120 @@
     </div>
   </div>
 
-  <!-- ==================== 5. CUSTOM CONFIRMATION MODAL (NO native alert/confirm) ==================== -->
+  <!-- ==================== 5. SETTINGS MODAL ==================== -->
+  <div id="settingsModal" onclick="if(event.target===this) closeSettingsModal()"
+    class="fixed inset-0 bg-slate-900/45 hidden items-center justify-center z-[3400] p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-800">⚙️ 채점 및 오답 설정</h3>
+        <button type="button" onclick="closeSettingsModal()"
+          class="w-7 h-7 rounded-full hover:bg-slate-100 text-slate-500 font-bold flex items-center justify-center cursor-pointer">
+          ✕
+        </button>
+      </div>
+
+      <div class="space-y-2.5">
+        <label class="flex items-start gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer select-none hover:border-blue-300 transition">
+          <input type="checkbox" id="chkInstantGrade" checked onchange="toggleInstantGrade()"
+            class="w-4 h-4 mt-0.5 accent-[#1565c0] rounded cursor-pointer shrink-0" />
+          <div>
+            <div class="text-sm font-bold text-slate-800">즉시 채점 모드</div>
+            <div class="text-xs text-slate-500 mt-0.5 leading-relaxed">
+              답을 고르면 바로 정오답을 표시합니다. 끄면 상단의 '채점하기' 버튼으로 한 번에 채점합니다.
+            </div>
+          </div>
+        </label>
+
+        <label class="flex items-start gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer select-none hover:border-amber-300 transition">
+          <input type="checkbox" id="chkAutoSaveWrong" checked onchange="toggleAutoSaveWrong()"
+            class="w-4 h-4 mt-0.5 accent-[#e65100] rounded cursor-pointer shrink-0" />
+          <div>
+            <div class="text-sm font-bold text-slate-800">오답 자동 저장</div>
+            <div class="text-xs text-slate-500 mt-0.5 leading-relaxed">
+              틀린 문제를 오답노트 탭에 자동으로 저장합니다.
+            </div>
+          </div>
+        </label>
+      </div>
+
+      <div class="flex justify-end pt-1">
+        <button type="button" onclick="closeSettingsModal()"
+          class="px-4 py-2 rounded-lg bg-[#1565c0] hover:bg-[#0d47a1] text-white text-sm font-bold cursor-pointer">
+          완료
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 5-2. CLOUD SYNC MODAL (GitHub Gist) ==================== -->
+  <div id="cloudModal" onclick="if(event.target===this) closeCloudModal()"
+    class="fixed inset-0 bg-slate-900/45 hidden items-center justify-center z-[3450] p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-slate-800">☁️ 폰 ↔ PC 수동 클라우드 동기화</h3>
+        <button type="button" onclick="closeCloudModal()"
+          class="w-7 h-7 rounded-full hover:bg-slate-100 text-slate-500 font-bold flex items-center justify-center cursor-pointer">
+          ✕
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-600 leading-relaxed">
+        무료 <b>GitHub Gist</b> 토큰을 입력한 뒤 <b>[⬆️ 올리기]</b>로 현재 OMR 풀이 기록·오답노트를 업로드하거나
+        <b>[⬇️ 불러오기]</b>로 다른 기기의 데이터를 가져올 수 있습니다.<br>
+        <span class="text-[#1565c0]">(평소에는 현재 기기 브라우저에만 자동 저장되어 데이터와 배터리를 아낍니다.)</span>
+      </p>
+
+      <div class="space-y-3">
+        <div class="space-y-1">
+          <label for="gistTokenInput" class="block text-xs font-bold text-slate-700">
+            1. GitHub Personal Access Token (gist 권한 체크):
+          </label>
+          <input type="password" id="gistTokenInput" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+            class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-800 focus:outline-none focus:border-[#1565c0]" />
+        </div>
+
+        <div class="space-y-1">
+          <label for="gistIdInput" class="block text-xs font-bold text-slate-700">
+            2. Gist ID (비워두면 새 저장소를 자동 생성합니다):
+          </label>
+          <div class="flex items-center gap-1.5">
+            <input type="text" id="gistIdInput" placeholder="자동 생성됨 (다른 기기 연결 시 복사해서 입력)"
+              class="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-sm text-slate-800 focus:outline-none focus:border-[#1565c0]" />
+            <button type="button" onclick="copyGistId()" title="Gist ID 복사"
+              class="px-2.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs font-bold shrink-0 cursor-pointer">
+              📋 복사
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div id="cloudModalStatus" class="hidden text-xs font-semibold rounded-xl px-3 py-2.5 border leading-relaxed break-all"></div>
+
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button type="button" id="btnCloudPush" onclick="cloudPush(true)"
+          class="py-2.5 px-3 rounded-xl bg-[#e1f5fe] hover:bg-[#b3e5fc] text-[#01579b] border border-[#81d4fa] text-sm font-bold transition cursor-pointer">
+          ⬆️ 올리기
+        </button>
+        <button type="button" id="btnCloudPull" onclick="cloudPull(true)"
+          class="py-2.5 px-3 rounded-xl bg-[#c8e6c9] hover:bg-[#a5d6a7] text-[#1b5e20] border border-[#81c784] text-sm font-bold transition cursor-pointer">
+          ⬇️ 불러오기
+        </button>
+      </div>
+
+      <div class="flex items-center justify-between pt-1 border-t border-slate-100">
+        <button type="button" onclick="disconnectCloud()"
+          class="px-3 py-1.5 rounded-lg bg-white hover:bg-red-50 text-red-600 border border-red-200 text-xs font-bold transition cursor-pointer">
+          연결 해제
+        </button>
+        <button type="button" onclick="closeCloudModal()"
+          class="px-4 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer">
+          닫기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 6. CUSTOM CONFIRMATION MODAL ==================== -->
   <div id="confirmModal" class="fixed inset-0 bg-slate-900/45 hidden items-center justify-center z-[3500] p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 space-y-4">
       <h3 id="confirmModalTitle" class="text-base font-bold text-slate-800">확인</h3>
@@ -649,7 +737,7 @@
     </div>
   </div>
 
-  <!-- ==================== 6. TOAST CONTAINER ==================== -->
+  <!-- ==================== 7. TOAST CONTAINER ==================== -->
   <div id="toastContainer"></div>
 
   <script>
@@ -682,13 +770,17 @@
     };
 
     const STORAGE_KEY = "toeic_rc_app_v1";
+    const CLOUD_TOKEN_KEY = "toeic_gist_token";
+    const CLOUD_GIST_ID_KEY = "toeic_gist_id";
+    const CLOUD_DIRTY_KEY = "toeic_cloud_dirty";
+    const CLOUD_FILENAME = "toeic_rc_sync_data.json";
 
     // =========================================================================
     // 2. APPLICATION STATE
     // =========================================================================
     let appState = {
       currentTest: 1,
-      partFilter: "all", // 'all' | 'p5' | 'p6' | 'p7'
+      partFilter: "all",
       instantGrade: true,
       autoSaveWrong: true,
       hoverTranslate: true,
@@ -703,13 +795,20 @@
     let activeRightTab = "omr";
     let noteResolveChoices = {}; // temporary re-solve choices when hideNoteAnswers is ON
 
-    // PDF.js Runtime State
+    // PDF.js Runtime State (Continuous Scroll)
     let pdfDoc = null;
     let pdfCurrentPage = 1;
     let pdfTotalPages = 0;
     let pdfScale = 1.25;
-    let currentRenderTask = null;
-    let currentTextLayerTask = null;
+    let pdfDefaultPageSize = { width: 595, height: 842 };
+    let pdfPageSizes = {};
+    let pdfPageSlots = [];
+    let pdfRenderTasks = {};
+    let pdfTextTasks = {};
+    let pdfRenderedScale = {};
+    let pdfRenderingPages = new Set();
+    let pdfRenderGen = 0;
+    let pdfScrollRaf = null;
 
     // Translation Runtime State
     const quickTransCache = {};
@@ -750,6 +849,9 @@
     function safeSetStorage(key, val) {
       try { localStorage.setItem(key, val); } catch (e) {}
     }
+    function safeRemoveStorage(key) {
+      try { localStorage.removeItem(key); } catch (e) {}
+    }
 
     function loadState() {
       const raw = safeGetStorage(STORAGE_KEY);
@@ -758,6 +860,7 @@
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === "object") {
           appState = Object.assign({}, appState, parsed);
+          appState.partFilter = "all";
           if (!appState.answers || typeof appState.answers !== "object") appState.answers = {};
           if (!appState.gradedTests || typeof appState.gradedTests !== "object") appState.gradedTests = {};
           if (!appState.wrongNotes || typeof appState.wrongNotes !== "object") appState.wrongNotes = {};
@@ -765,12 +868,18 @@
       } catch (e) {}
     }
 
-    function saveState() {
+    function saveState(skipCloudDirty) {
       safeSetStorage(STORAGE_KEY, JSON.stringify(appState));
-      const el = document.getElementById("autoSaveStatus");
-      if (el) {
-        el.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span> 저장됨 (' +
-          new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + ')';
+      if (!skipCloudDirty) {
+        markCloudDirty();
+      }
+      if (!isCloudConnected()) {
+        const el = document.getElementById("autoSaveStatus");
+        if (el) {
+          el.className = "text-emerald-700 font-semibold flex items-center gap-1 shrink-0";
+          el.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span> 저장됨 (' +
+            new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + ')';
+        }
       }
     }
 
@@ -790,11 +899,12 @@
       loadState();
       populateTestSelects();
       syncToggleUIs();
+      updateSyncBanner();
       renderOmrList();
-      updateScoreBar();
       renderWrongNotes();
       initSplitter();
       initPdfDropzone();
+      initPdfScrollListener();
       initPdfHoverListener();
     }
 
@@ -824,14 +934,13 @@
       document.getElementById("chkHideNoteAnswers").checked = !!appState.hideNoteAnswers;
 
       const gradeBtn = document.getElementById("btnGradeAll");
-      gradeBtn.classList.toggle("hidden", !!appState.instantGrade);
+      if (gradeBtn) gradeBtn.classList.toggle("hidden", !!appState.instantGrade);
 
       updateTranslateToggleButtons();
-      updatePartButtonsUI();
     }
 
     // =========================================================================
-    // 4. UI UTILITIES: TOAST, CUSTOM CONFIRM MODAL, CLIPBOARD, TTS
+    // 4. UI UTILITIES: TOAST, SETTINGS MODAL, CONFIRM MODAL, CLIPBOARD, TTS
     // =========================================================================
     function showToast(msg) {
       const container = document.getElementById("toastContainer");
@@ -844,6 +953,20 @@
         item.style.transition = "opacity 0.25s";
         setTimeout(() => item.remove(), 260);
       }, 2200);
+    }
+
+    function openSettingsModal() {
+      document.getElementById("chkInstantGrade").checked = !!appState.instantGrade;
+      document.getElementById("chkAutoSaveWrong").checked = !!appState.autoSaveWrong;
+      const modal = document.getElementById("settingsModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeSettingsModal() {
+      const modal = document.getElementById("settingsModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
     }
 
     function showConfirmModal(title, message, onConfirm, danger = false) {
@@ -922,7 +1045,7 @@
         right.classList.remove("flex");
         tabPdf.className = "py-2.5 text-sm font-bold text-[#1565c0] border-b-2 border-[#1565c0] bg-blue-50/60";
         tabPanel.className = "py-2.5 text-sm font-bold text-slate-600 border-b-2 border-transparent";
-        if (pdfDoc) renderPdfPage(pdfCurrentPage);
+        if (pdfDoc) { scrollToPdfPage(pdfCurrentPage); renderNearbyPages(pdfCurrentPage); }
       } else {
         left.classList.add("hidden");
         left.classList.remove("flex");
@@ -1028,6 +1151,55 @@
       event.target.value = "";
     }
 
+    function cancelAllPdfTasks() {
+      pdfRenderGen++;
+      Object.keys(pdfRenderTasks).forEach((k) => {
+        try { pdfRenderTasks[k].cancel(); } catch (e) {}
+      });
+      Object.keys(pdfTextTasks).forEach((k) => {
+        try { pdfTextTasks[k].cancel(); } catch (e) {}
+      });
+      pdfRenderTasks = {};
+      pdfTextTasks = {};
+      pdfRenderingPages.clear();
+    }
+
+    function buildPdfPageSlots() {
+      const container = document.getElementById("pdfPagesContainer");
+      container.innerHTML = "";
+      pdfPageSlots = new Array(pdfTotalPages + 1);
+      pdfRenderedScale = {};
+
+      const frag = document.createDocumentFragment();
+      for (let p = 1; p <= pdfTotalPages; p++) {
+        const baseSize = pdfPageSizes[p] || pdfDefaultPageSize;
+        const w = Math.floor(baseSize.width * pdfScale);
+        const h = Math.floor(baseSize.height * pdfScale);
+
+        const slot = document.createElement("div");
+        slot.className = "pdf-page-slot";
+        slot.dataset.page = String(p);
+        slot.style.width = w + "px";
+        slot.style.height = h + "px";
+
+        const ph = document.createElement("div");
+        ph.className = "pdf-page-placeholder";
+        ph.textContent = "p." + p;
+
+        const canvas = document.createElement("canvas");
+        const textLayer = document.createElement("div");
+        textLayer.className = "pdf-text-layer textLayer";
+
+        slot.appendChild(ph);
+        slot.appendChild(canvas);
+        slot.appendChild(textLayer);
+
+        pdfPageSlots[p] = slot;
+        frag.appendChild(slot);
+      }
+      container.appendChild(frag);
+    }
+
     async function loadPdfFromFile(file) {
       if (!window.pdfjsLib) {
         showToast("PDF.js 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인해주세요.");
@@ -1035,23 +1207,36 @@
       }
       try {
         showToast("PDF 파일을 불러오는 중...");
+        cancelAllPdfTasks();
         const arrayBuffer = await file.arrayBuffer();
         const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
         pdfDoc = await loadingTask.promise;
         pdfTotalPages = pdfDoc.numPages;
+        pdfPageSizes = {};
+
+        const firstPage = await pdfDoc.getPage(1);
+        const unscaled1 = firstPage.getViewport({ scale: 1.0 });
+        pdfDefaultPageSize = { width: unscaled1.width, height: unscaled1.height };
+        pdfPageSizes[1] = pdfDefaultPageSize;
+
+        const scrollArea = document.getElementById("pdfScrollArea");
+        const availWidth = Math.max(280, scrollArea.clientWidth - 44);
+        pdfScale = Math.max(0.5, Math.min(2.4, availWidth / pdfDefaultPageSize.width));
 
         document.getElementById("currentFileName").textContent = file.name;
         document.getElementById("pdfTotalPages").textContent = String(pdfTotalPages);
         document.getElementById("pdfPageInput").max = String(pdfTotalPages);
+        document.getElementById("pdfZoomLabel").textContent = Math.round(pdfScale * 100) + "%";
         document.getElementById("pdfEmptyState").classList.add("hidden");
-        document.getElementById("pdfPageWrapper").classList.remove("hidden");
+        document.getElementById("pdfPagesContainer").classList.remove("hidden");
 
-        // Jump to currently selected Test/Part start page if within range
-        const startPage = getMappedPageForTestAndPart(appState.currentTest, appState.partFilter);
-        pdfCurrentPage = (startPage <= pdfTotalPages) ? startPage : 1;
+        buildPdfPageSlots();
 
-        await fitPdfWidth();
-        showToast("PDF 로드 완료! (총 " + pdfTotalPages + "페이지)");
+        const startPage = getMappedPageForTestAndPart(appState.currentTest, "all");
+        const initialPage = (startPage <= pdfTotalPages) ? startPage : 1;
+        scrollToPdfPage(initialPage);
+
+        showToast("PDF 로드 완료! (총 " + pdfTotalPages + "페이지 · 스크롤 이동 지원)");
       } catch (err) {
         console.error(err);
         showToast("PDF를 여는 중 오류가 발생했습니다.");
@@ -1064,43 +1249,137 @@
       return base + offset;
     }
 
-    async function renderPdfPage(pageNum) {
-      if (!pdfDoc) return;
-      const safePage = Math.max(1, Math.min(pdfTotalPages, pageNum));
-      pdfCurrentPage = safePage;
-      document.getElementById("pdfPageInput").value = String(safePage);
-      document.getElementById("pdfZoomLabel").textContent = Math.round(pdfScale * 100) + "%";
+    function findPageAtScrollTop(scrollTop, viewportHeight) {
+      if (!pdfTotalPages || pdfPageSlots.length <= 1) return 1;
+      const focusY = scrollTop + Math.min(140, viewportHeight * 0.25);
 
-      cancelHoverTranslate();
-      hideDragTransPopup();
+      let lo = 1, hi = pdfTotalPages, best = 1;
+      while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const slot = pdfPageSlots[mid];
+        if (!slot) break;
+        const top = slot.offsetTop;
+        const bottom = top + slot.offsetHeight;
+        if (focusY < top) {
+          hi = mid - 1;
+        } else if (focusY > bottom) {
+          best = mid;
+          lo = mid + 1;
+        } else {
+          return mid;
+        }
+      }
+      return Math.max(1, Math.min(pdfTotalPages, best));
+    }
 
-      // Cancel any ongoing render task
-      if (currentRenderTask) {
-        try { currentRenderTask.cancel(); } catch (e) {}
-        currentRenderTask = null;
+    function initPdfScrollListener() {
+      const scrollArea = document.getElementById("pdfScrollArea");
+      scrollArea.addEventListener("scroll", () => {
+        if (!pdfDoc) return;
+        cancelHoverTranslate();
+
+        if (pdfScrollRaf) return;
+        pdfScrollRaf = requestAnimationFrame(() => {
+          pdfScrollRaf = null;
+          if (!pdfDoc) return;
+
+          const detected = findPageAtScrollTop(scrollArea.scrollTop, scrollArea.clientHeight);
+          if (detected !== pdfCurrentPage) {
+            pdfCurrentPage = detected;
+            const inp = document.getElementById("pdfPageInput");
+            if (inp && document.activeElement !== inp) {
+              inp.value = String(detected);
+            }
+          }
+          renderNearbyPages(pdfCurrentPage);
+        });
+      }, { passive: true });
+    }
+
+    function unloadPdfPage(pageNum) {
+      if (pdfRenderTasks[pageNum]) {
+        try { pdfRenderTasks[pageNum].cancel(); } catch (e) {}
+        delete pdfRenderTasks[pageNum];
       }
-      if (currentTextLayerTask) {
-        try { currentTextLayerTask.cancel(); } catch (e) {}
-        currentTextLayerTask = null;
+      if (pdfTextTasks[pageNum]) {
+        try { pdfTextTasks[pageNum].cancel(); } catch (e) {}
+        delete pdfTextTasks[pageNum];
       }
+      pdfRenderingPages.delete(pageNum);
+      delete pdfRenderedScale[pageNum];
+
+      const slot = pdfPageSlots[pageNum];
+      if (!slot) return;
+      const canvas = slot.querySelector("canvas");
+      const textLayer = slot.querySelector(".pdf-text-layer");
+      const ph = slot.querySelector(".pdf-page-placeholder");
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+        canvas.style.width = "";
+        canvas.style.height = "";
+      }
+      if (textLayer) textLayer.innerHTML = "";
+      if (ph) ph.style.display = "flex";
+    }
+
+    function renderNearbyPages(centerPage) {
+      if (!pdfDoc || !pdfTotalPages) return;
+      const gen = pdfRenderGen;
+
+      // Priority order: current page first, then immediate neighbors
+      const offsets = [0, 1, -1, 2, -2];
+      offsets.forEach((off) => {
+        const p = centerPage + off;
+        if (p >= 1 && p <= pdfTotalPages) {
+          renderSinglePdfPage(p, gen);
+        }
+      });
+
+      // Unload far-away pages to keep memory low on 200+ page PDFs
+      const keepRadius = 6;
+      Object.keys(pdfRenderedScale).forEach((pStr) => {
+        const p = parseInt(pStr, 10);
+        if (Math.abs(p - centerPage) > keepRadius) {
+          unloadPdfPage(p);
+        }
+      });
+    }
+
+    async function renderSinglePdfPage(pageNum, gen) {
+      if (!pdfDoc || gen !== pdfRenderGen) return;
+      if (pdfRenderedScale[pageNum] === pdfScale) return;
+      if (pdfRenderingPages.has(pageNum)) return;
+
+      const slot = pdfPageSlots[pageNum];
+      if (!slot) return;
+
+      pdfRenderingPages.add(pageNum);
 
       try {
-        const page = await pdfDoc.getPage(safePage);
+        const page = await pdfDoc.getPage(pageNum);
+        if (gen !== pdfRenderGen) return;
+
+        const unscaled = page.getViewport({ scale: 1.0 });
+        pdfPageSizes[pageNum] = { width: unscaled.width, height: unscaled.height };
+
         const viewport = page.getViewport({ scale: pdfScale });
         const dpr = window.devicePixelRatio || 1;
+        const w = Math.floor(viewport.width);
+        const h = Math.floor(viewport.height);
 
-        const wrapper = document.getElementById("pdfPageWrapper");
-        const canvas = document.getElementById("pdfCanvas");
-        const textLayerDiv = document.getElementById("pdfTextLayer");
+        slot.style.width = w + "px";
+        slot.style.height = h + "px";
+
+        const canvas = slot.querySelector("canvas");
+        const textLayerDiv = slot.querySelector(".pdf-text-layer");
+        const ph = slot.querySelector(".pdf-page-placeholder");
         const ctx = canvas.getContext("2d");
-
-        wrapper.style.width = Math.floor(viewport.width) + "px";
-        wrapper.style.height = Math.floor(viewport.height) + "px";
 
         canvas.width = Math.floor(viewport.width * dpr);
         canvas.height = Math.floor(viewport.height * dpr);
-        canvas.style.width = Math.floor(viewport.width) + "px";
-        canvas.style.height = Math.floor(viewport.height) + "px";
+        canvas.style.width = w + "px";
+        canvas.style.height = h + "px";
 
         const renderContext = {
           canvasContext: ctx,
@@ -1108,38 +1387,67 @@
           transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null
         };
 
-        currentRenderTask = page.render(renderContext);
-        await currentRenderTask.promise;
-        currentRenderTask = null;
+        const renderTask = page.render(renderContext);
+        pdfRenderTasks[pageNum] = renderTask;
+        await renderTask.promise;
+        delete pdfRenderTasks[pageNum];
+
+        if (gen !== pdfRenderGen) return;
+        if (ph) ph.style.display = "none";
 
         // Render Interactive TextLayer accurately aligned over Canvas
         textLayerDiv.innerHTML = "";
         textLayerDiv.style.setProperty("--scale-factor", viewport.scale);
-        textLayerDiv.style.width = Math.floor(viewport.width) + "px";
-        textLayerDiv.style.height = Math.floor(viewport.height) + "px";
+        textLayerDiv.style.width = w + "px";
+        textLayerDiv.style.height = h + "px";
 
         const textContent = await page.getTextContent();
-        currentTextLayerTask = pdfjsLib.renderTextLayer({
+        if (gen !== pdfRenderGen) return;
+
+        const textTask = pdfjsLib.renderTextLayer({
           textContentSource: textContent,
           container: textLayerDiv,
           viewport: viewport,
           textDivs: []
         });
-        await currentTextLayerTask.promise;
-        currentTextLayerTask = null;
+        pdfTextTasks[pageNum] = textTask;
+        await textTask.promise;
+        delete pdfTextTasks[pageNum];
+
+        if (gen === pdfRenderGen) {
+          pdfRenderedScale[pageNum] = pdfScale;
+        }
       } catch (err) {
         if (err && err.name !== "RenderingCancelledException") {
-          console.error("PDF render error:", err);
+          console.error("PDF render error (p." + pageNum + "):", err);
         }
+      } finally {
+        pdfRenderingPages.delete(pageNum);
       }
+    }
+
+    function scrollToPdfPage(pageNum) {
+      if (!pdfDoc || !pdfTotalPages) return;
+      const safePage = Math.max(1, Math.min(pdfTotalPages, pageNum));
+      pdfCurrentPage = safePage;
+      document.getElementById("pdfPageInput").value = String(safePage);
+
+      cancelHoverTranslate();
+      hideDragTransPopup();
+
+      const scrollArea = document.getElementById("pdfScrollArea");
+      const slot = pdfPageSlots[safePage];
+      if (slot && scrollArea) {
+        scrollArea.scrollTop = Math.max(0, slot.offsetTop - 12);
+      }
+      renderNearbyPages(safePage);
     }
 
     function changePdfPage(delta) {
       if (!pdfDoc) return;
       const next = pdfCurrentPage + delta;
       if (next >= 1 && next <= pdfTotalPages) {
-        renderPdfPage(next);
-        document.getElementById("pdfScrollArea").scrollTop = 0;
+        scrollToPdfPage(next);
       }
     }
 
@@ -1147,8 +1455,7 @@
       if (!pdfDoc) return;
       const val = parseInt(document.getElementById("pdfPageInput").value, 10);
       if (!isNaN(val)) {
-        renderPdfPage(val);
-        document.getElementById("pdfScrollArea").scrollTop = 0;
+        scrollToPdfPage(val);
       }
     }
 
@@ -1158,30 +1465,73 @@
         return;
       }
       if (pageNum >= 1 && pageNum <= pdfTotalPages) {
-        renderPdfPage(pageNum);
-        document.getElementById("pdfScrollArea").scrollTop = 0;
-        // On mobile, switch to PDF view automatically when user clicks jump button
         if (window.innerWidth < 768) {
           setMobileView("pdf");
         }
+        scrollToPdfPage(pageNum);
       }
+    }
+
+    function applyPdfScale(newScale) {
+      if (!pdfDoc) return;
+      const scrollArea = document.getElementById("pdfScrollArea");
+      const curSlot = pdfPageSlots[pdfCurrentPage];
+      let relOffset = 0;
+      if (curSlot && curSlot.offsetHeight > 0) {
+        relOffset = Math.max(0, Math.min(1, (scrollArea.scrollTop - curSlot.offsetTop) / curSlot.offsetHeight));
+      }
+
+      pdfScale = newScale;
+      document.getElementById("pdfZoomLabel").textContent = Math.round(pdfScale * 100) + "%";
+
+      cancelAllPdfTasks();
+      pdfRenderedScale = {};
+
+      for (let p = 1; p <= pdfTotalPages; p++) {
+        const slot = pdfPageSlots[p];
+        if (!slot) continue;
+        const baseSize = pdfPageSizes[p] || pdfDefaultPageSize;
+        slot.style.width = Math.floor(baseSize.width * pdfScale) + "px";
+        slot.style.height = Math.floor(baseSize.height * pdfScale) + "px";
+        const canvas = slot.querySelector("canvas");
+        const textLayer = slot.querySelector(".pdf-text-layer");
+        const ph = slot.querySelector(".pdf-page-placeholder");
+        if (canvas) {
+          canvas.width = 0;
+          canvas.height = 0;
+          canvas.style.width = "";
+          canvas.style.height = "";
+        }
+        if (textLayer) textLayer.innerHTML = "";
+        if (ph) ph.style.display = "flex";
+      }
+
+      if (curSlot) {
+        scrollArea.scrollTop = Math.max(0, curSlot.offsetTop + relOffset * curSlot.offsetHeight);
+      }
+      renderNearbyPages(pdfCurrentPage);
     }
 
     function adjustZoom(delta) {
       if (!pdfDoc) return;
-      pdfScale = Math.max(0.5, Math.min(3.0, +(pdfScale + delta).toFixed(2)));
-      renderPdfPage(pdfCurrentPage);
+      const nextScale = Math.max(0.5, Math.min(3.0, +(pdfScale + delta).toFixed(2)));
+      applyPdfScale(nextScale);
     }
 
     async function fitPdfWidth() {
       if (!pdfDoc) return;
       const scrollArea = document.getElementById("pdfScrollArea");
-      const availWidth = Math.max(280, scrollArea.clientWidth - 40);
+      const availWidth = Math.max(280, scrollArea.clientWidth - 44);
       try {
-        const page = await pdfDoc.getPage(pdfCurrentPage);
-        const unscaled = page.getViewport({ scale: 1.0 });
-        pdfScale = Math.max(0.5, Math.min(2.4, availWidth / unscaled.width));
-        await renderPdfPage(pdfCurrentPage);
+        let baseSize = pdfPageSizes[pdfCurrentPage];
+        if (!baseSize) {
+          const page = await pdfDoc.getPage(pdfCurrentPage);
+          const unscaled = page.getViewport({ scale: 1.0 });
+          baseSize = { width: unscaled.width, height: unscaled.height };
+          pdfPageSizes[pdfCurrentPage] = baseSize;
+        }
+        const nextScale = Math.max(0.5, Math.min(2.4, availWidth / baseSize.width));
+        applyPdfScale(nextScale);
       } catch (e) {}
     }
 
@@ -1194,7 +1544,6 @@
       const cacheKey = "en2ko:" + q.toLowerCase();
       if (quickTransCache[cacheKey]) return quickTransCache[cacheKey];
 
-      // 1st: Google Translate free endpoint
       try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 3500);
@@ -1213,7 +1562,6 @@
         }
       } catch (e) {}
 
-      // 2nd Fallback: MyMemory API
       try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 3500);
@@ -1252,7 +1600,6 @@
           if (Array.isArray(data) && Array.isArray(data[0])) {
             mainText = data[0].map((p) => (p && p[0]) ? p[0] : "").join("").trim();
           }
-          // Combine top dictionary meanings if available
           let combined = mainText;
           if (Array.isArray(data) && Array.isArray(data[1]) && data[1][0] && Array.isArray(data[1][0][1])) {
             const topTerms = data[1][0][1].slice(0, 3).map((s) => String(s).trim()).filter(Boolean);
@@ -1340,7 +1687,6 @@
       let start = offset;
       let end = offset;
 
-      // If cursor is right after a word char, step back 1
       if (start > 0 && !isWordChar(text[start]) && isWordChar(text[start - 1])) {
         start--;
         end = start;
@@ -1396,10 +1742,14 @@
     }
 
     function initPdfHoverListener() {
-      const textLayer = document.getElementById("pdfTextLayer");
-      textLayer.addEventListener("mousemove", (e) => {
+      const container = document.getElementById("pdfPagesContainer");
+      container.addEventListener("mousemove", (e) => {
         if (!appState.hoverTranslate) return;
         if (e.buttons !== 0) {
+          cancelHoverTranslate();
+          return;
+        }
+        if (!e.target || !e.target.closest(".pdf-text-layer")) {
           cancelHoverTranslate();
           return;
         }
@@ -1452,7 +1802,7 @@
         }, 200);
       });
 
-      textLayer.addEventListener("mouseleave", () => {
+      container.addEventListener("mouseleave", () => {
         cancelHoverTranslate();
       });
     }
@@ -1547,7 +1897,7 @@
           q: q,
           myAnswer: myAns,
           correctAnswer: correctAns,
-          page: pdfDoc ? pdfCurrentPage : getMappedPageForTestAndPart(t, appState.partFilter),
+          page: pdfDoc ? pdfCurrentPage : getMappedPageForTestAndPart(t, "all"),
           memo: snippet,
           updatedAt: Date.now()
         };
@@ -1587,60 +1937,21 @@
     // =========================================================================
     function onTestChange() {
       appState.currentTest = parseInt(document.getElementById("testSelect").value, 10) || 1;
-      activeQuestionNum = getFirstQuestionForPart(appState.partFilter);
+      activeQuestionNum = 101;
       saveState();
       renderOmrList();
-      updateScoreBar();
       if (pdfDoc) {
-        const targetPage = getMappedPageForTestAndPart(appState.currentTest, appState.partFilter);
+        const targetPage = getMappedPageForTestAndPart(appState.currentTest, "all");
         if (targetPage <= pdfTotalPages) jumpToPdfPage(targetPage);
       }
-    }
-
-    function getFirstQuestionForPart(part) {
-      if (part === "p6") return 131;
-      if (part === "p7") return 147;
-      return 101;
-    }
-
-    function selectPartFilter(part) {
-      appState.partFilter = part;
-      activeQuestionNum = getFirstQuestionForPart(part);
-      saveState();
-      updatePartButtonsUI();
-      renderOmrList();
-      document.getElementById("omrListContainer").scrollTop = 0;
-
-      if (pdfDoc) {
-        const targetPage = getMappedPageForTestAndPart(appState.currentTest, part);
-        if (targetPage <= pdfTotalPages) jumpToPdfPage(targetPage);
-      }
-    }
-
-    function updatePartButtonsUI() {
-      const map = {
-        all: "partBtnAll",
-        p5: "partBtn5",
-        p6: "partBtn6",
-        p7: "partBtn7"
-      };
-      Object.keys(map).forEach((k) => {
-        const btn = document.getElementById(map[k]);
-        if (!btn) return;
-        if (k === appState.partFilter) {
-          btn.className = "py-1.5 rounded-lg text-xs font-bold border transition bg-[#e3f2fd] text-[#1565c0] border-[#90caf9]";
-        } else {
-          btn.className = "py-1.5 rounded-lg text-xs font-bold border transition bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100";
-        }
-      });
     }
 
     function toggleInstantGrade() {
       appState.instantGrade = document.getElementById("chkInstantGrade").checked;
-      document.getElementById("btnGradeAll").classList.toggle("hidden", !!appState.instantGrade);
+      const gradeBtn = document.getElementById("btnGradeAll");
+      if (gradeBtn) gradeBtn.classList.toggle("hidden", !!appState.instantGrade);
       saveState();
       renderOmrList();
-      updateScoreBar();
     }
 
     function toggleAutoSaveWrong() {
@@ -1668,7 +1979,6 @@
 
       saveState();
       renderOmrList();
-      updateScoreBar();
       renderWrongNotes();
       showToast("TEST " + appState.currentTest + " 채점 완료!" + (addedCount > 0 ? " (오답 " + addedCount + "문제 자동 저장)" : ""));
     }
@@ -1683,7 +1993,6 @@
           delete appState.gradedTests[String(t)];
           saveState();
           renderOmrList();
-          updateScoreBar();
           showToast("TEST " + t + " 답안이 초기화되었습니다.");
         },
         true
@@ -1704,13 +2013,11 @@
       if (isGraded && choice !== correct && appState.autoSaveWrong) {
         ensureWrongNoteSaved(t, qNum, choice, correct, true);
       } else if (appState.wrongNotes[t + "-" + qNum]) {
-        // Update recorded myAnswer if already in wrong notes
         appState.wrongNotes[t + "-" + qNum].myAnswer = choice;
       }
 
       saveState();
       renderOmrList();
-      updateScoreBar();
       updateNotesBadge();
     }
 
@@ -1769,15 +2076,10 @@
       const testAns = appState.answers[tKey] || {};
       const showGrade = appState.instantGrade || !!appState.gradedTests[tKey];
 
-      let startQ = 101, endQ = 200;
-      if (appState.partFilter === "p5") { startQ = 101; endQ = 130; }
-      else if (appState.partFilter === "p6") { startQ = 131; endQ = 146; }
-      else if (appState.partFilter === "p7") { startQ = 147; endQ = 200; }
-
       const frag = document.createDocumentFragment();
       const choices = ["A", "B", "C", "D"];
 
-      for (let q = startQ; q <= endQ; q++) {
+      for (let q = 101; q <= 200; q++) {
         const myAns = testAns[String(q)] || "";
         const correctAns = getCorrectAnswer(t, q);
         const isSaved = !!appState.wrongNotes[t + "-" + q];
@@ -1831,14 +2133,14 @@
         });
         row.appendChild(btnGroup);
 
-        // Status Indicator (O / X + Correct Answer Position)
+        // Status Indicator (O / X Emoji Only)
         const statusWrap = document.createElement("div");
-        statusWrap.className = "flex-1 flex items-center justify-end min-w-[68px]";
+        statusWrap.className = "flex-1 flex items-center justify-end min-w-[28px]";
         if (myAns && showGrade) {
           if (myAns === correctAns) {
-            statusWrap.innerHTML = '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">⭕ 정답</span>';
+            statusWrap.innerHTML = '<span class="text-base leading-none" title="정답">⭕</span>';
           } else {
-            statusWrap.innerHTML = '<span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-xs font-bold">❌ 정답 (' + correctAns + ')</span>';
+            statusWrap.innerHTML = '<span class="text-base leading-none" title="오답 (정답: ' + correctAns + ')">❌</span>';
           }
         } else if (myAns) {
           statusWrap.innerHTML = '<span class="text-xs font-semibold text-blue-600">선택됨</span>';
@@ -1864,32 +2166,6 @@
 
       container.innerHTML = "";
       container.appendChild(frag);
-    }
-
-    function updateScoreBar() {
-      const t = Number(appState.currentTest);
-      const tKey = String(t);
-      const testAns = appState.answers[tKey] || {};
-      const showGrade = appState.instantGrade || !!appState.gradedTests[tKey];
-
-      let solved = 0, correct = 0, wrong = 0;
-      for (let q = 101; q <= 200; q++) {
-        const ans = testAns[String(q)];
-        if (ans) {
-          solved++;
-          if (showGrade) {
-            if (ans === getCorrectAnswer(t, q)) correct++;
-            else wrong++;
-          }
-        }
-      }
-
-      document.getElementById("scoreCorrect").textContent = showGrade ? String(correct) : "-";
-      document.getElementById("scoreWrong").textContent = showGrade ? String(wrong) : "-";
-      document.getElementById("scoreSolved").textContent = solved + " / 100";
-      document.getElementById("scoreRate").textContent = (showGrade && solved > 0)
-        ? Math.round((correct / solved) * 100) + "%"
-        : (showGrade ? "0%" : "-");
     }
 
     // =========================================================================
@@ -1932,8 +2208,6 @@
       const keyword = (document.getElementById("notesSearchInput").value || "").trim().toLowerCase();
 
       const allItems = Object.entries(appState.wrongNotes || {}).map(([key, item]) => Object.assign({ key }, item));
-
-      // Sort by Test asc, then Question asc
       allItems.sort((a, b) => (a.test - b.test) || (a.q - b.q));
 
       const filtered = allItems.filter((item) => {
@@ -1964,7 +2238,6 @@
         const card = document.createElement("div");
         card.className = "bg-white rounded-xl border border-slate-200 p-3 shadow-sm space-y-2.5";
 
-        // Card Header
         const header = document.createElement("div");
         header.className = "flex items-center justify-between gap-2 flex-wrap";
 
@@ -2001,7 +2274,6 @@
         header.appendChild(actionWrap);
         card.appendChild(header);
 
-        // Answer Area (either standard view or Hide-and-Resolve interactive view)
         const ansRow = document.createElement("div");
         if (!hideAns) {
           ansRow.className = "flex items-center gap-2 text-xs bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200/80";
@@ -2046,7 +2318,6 @@
         }
         card.appendChild(ansRow);
 
-        // Memo Textarea
         const ta = document.createElement("textarea");
         ta.rows = 3;
         ta.value = item.memo || "";
@@ -2406,11 +2677,11 @@
             "현재 저장된 풀이 기록과 오답노트를 불러온 파일의 데이터로 덮어쓸까요?",
             () => {
               appState = Object.assign({}, appState, importedState);
+              appState.partFilter = "all";
               saveState();
               populateTestSelects();
               syncToggleUIs();
               renderOmrList();
-              updateScoreBar();
               renderWrongNotes();
               showToast("📥 백업 데이터를 성공적으로 불러왔습니다!");
             }
@@ -2423,17 +2694,366 @@
     }
 
     // =========================================================================
+    // 12-2. ONLINE CLOUD SYNC (GitHub Gist Manual Upload & Download)
+    // =========================================================================
+    function isCloudConnected() {
+      return !!(safeGetStorage(CLOUD_TOKEN_KEY) && safeGetStorage(CLOUD_GIST_ID_KEY));
+    }
+
+    function isCloudDirty() {
+      return safeGetStorage(CLOUD_DIRTY_KEY) === "1";
+    }
+
+    function markCloudDirty() {
+      if (!isCloudConnected()) return;
+      if (!isCloudDirty()) {
+        safeSetStorage(CLOUD_DIRTY_KEY, "1");
+        updateSyncBanner();
+      }
+    }
+
+    function clearCloudDirty() {
+      safeRemoveStorage(CLOUD_DIRTY_KEY);
+    }
+
+    function updateSyncBanner(customMessage) {
+      const token = safeGetStorage(CLOUD_TOKEN_KEY);
+      const gistId = safeGetStorage(CLOUD_GIST_ID_KEY);
+      const statusEl = document.getElementById("autoSaveStatus");
+      const openBtn = document.getElementById("btnCloudOpen");
+
+      if (token && gistId) {
+        const dirty = isCloudDirty();
+        if (statusEl) {
+          if (customMessage) {
+            statusEl.className = "text-[#1565c0] font-semibold flex items-center gap-1 shrink-0";
+            statusEl.textContent = customMessage;
+          } else if (dirty) {
+            statusEl.className = "text-amber-700 font-semibold flex items-center gap-1 shrink-0";
+            statusEl.textContent = "🟠 미동기화 변경사항 있음 (올리기 필요)";
+          } else {
+            statusEl.className = "text-[#1565c0] font-semibold flex items-center gap-1 shrink-0";
+            statusEl.textContent = "☁️ 수동 동기화 연결됨 (ID: " + gistId.slice(0, 6) + "...)";
+          }
+        }
+        if (openBtn) {
+          if (dirty) {
+            openBtn.className = "px-2.5 py-1.5 rounded-lg bg-[#ffb74d] hover:bg-[#ffa726] text-slate-900 border border-[#f57c00] text-xs sm:text-sm font-bold transition cursor-pointer";
+            openBtn.textContent = "☁️ 클라우드 동기화 *";
+          } else {
+            openBtn.className = "px-2.5 py-1.5 rounded-lg bg-[#e1f5fe] hover:bg-[#b3e5fc] text-[#01579b] border border-[#81d4fa] text-xs sm:text-sm font-semibold transition cursor-pointer";
+            openBtn.textContent = "☁️ 클라우드 동기화";
+          }
+        }
+      } else {
+        if (statusEl) {
+          statusEl.className = "text-emerald-700 font-semibold flex items-center gap-1 shrink-0";
+          statusEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span> 로컬 자동저장 중';
+        }
+        if (openBtn) {
+          openBtn.className = "px-2.5 py-1.5 rounded-lg bg-[#e1f5fe] hover:bg-[#b3e5fc] text-[#01579b] border border-[#81d4fa] text-xs sm:text-sm font-semibold transition cursor-pointer";
+          openBtn.textContent = "☁️ 클라우드 동기화";
+        }
+      }
+    }
+
+    function setCloudModalStatus(message, type) {
+      const box = document.getElementById("cloudModalStatus");
+      if (!box) return;
+      if (!message) {
+        box.classList.add("hidden");
+        box.textContent = "";
+        return;
+      }
+      box.classList.remove("hidden");
+      if (type === "success") {
+        box.className = "text-xs font-semibold rounded-xl px-3 py-2.5 border leading-relaxed break-all bg-emerald-50 text-emerald-800 border-emerald-200";
+      } else if (type === "error") {
+        box.className = "text-xs font-semibold rounded-xl px-3 py-2.5 border leading-relaxed break-all bg-red-50 text-red-700 border-red-200";
+      } else {
+        box.className = "text-xs font-semibold rounded-xl px-3 py-2.5 border leading-relaxed break-all bg-blue-50 text-[#1565c0] border-blue-200";
+      }
+      box.textContent = message;
+    }
+
+    function openCloudModal() {
+      const savedToken = safeGetStorage(CLOUD_TOKEN_KEY) || safeGetStorage("vocab_gist_token") || "";
+      const savedGistId = safeGetStorage(CLOUD_GIST_ID_KEY) || "";
+      document.getElementById("gistTokenInput").value = savedToken;
+      document.getElementById("gistIdInput").value = savedGistId;
+
+      if (safeGetStorage(CLOUD_TOKEN_KEY) && savedGistId) {
+        setCloudModalStatus(
+          isCloudDirty()
+            ? "🟠 아직 클라우드에 올리지 않은 변경사항이 있습니다. [⬆️ 올리기]를 눌러 반영하세요."
+            : "☁️ 클라우드와 연결되어 있습니다. (Gist ID: " + savedGistId + ")",
+          isCloudDirty() ? "info" : "success"
+        );
+      } else {
+        setCloudModalStatus("", "info");
+      }
+
+      const modal = document.getElementById("cloudModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeCloudModal() {
+      const modal = document.getElementById("cloudModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    function copyGistId() {
+      const val = (document.getElementById("gistIdInput").value || "").trim();
+      if (!val) {
+        showToast("복사할 Gist ID가 없습니다.");
+        return;
+      }
+      if (copyTextSafe(val)) {
+        showToast("📋 Gist ID가 클립보드에 복사되었습니다.");
+      }
+    }
+
+    function disconnectCloud() {
+      if (!isCloudConnected()) {
+        safeRemoveStorage(CLOUD_TOKEN_KEY);
+        safeRemoveStorage(CLOUD_GIST_ID_KEY);
+        clearCloudDirty();
+        document.getElementById("gistTokenInput").value = "";
+        document.getElementById("gistIdInput").value = "";
+        setCloudModalStatus("", "info");
+        updateSyncBanner();
+        closeCloudModal();
+        showToast("클라우드 설정을 초기화했습니다.");
+        return;
+      }
+      showConfirmModal(
+        "클라우드 연결 해제",
+        "클라우드 동기화 연결을 해제할까요?
+(기기 내부의 풀이 기록과 오답노트는 그대로 유지됩니다.)",
+        () => {
+          safeRemoveStorage(CLOUD_TOKEN_KEY);
+          safeRemoveStorage(CLOUD_GIST_ID_KEY);
+          clearCloudDirty();
+          updateSyncBanner();
+          closeCloudModal();
+          showToast("클라우드 연결이 해제되었습니다.");
+        },
+        true
+      );
+    }
+
+    async function cloudPush(showFeedback) {
+      const tokenInp = document.getElementById("gistTokenInput");
+      const gistInp = document.getElementById("gistIdInput");
+      const token = (tokenInp ? tokenInp.value.trim() : "") || safeGetStorage(CLOUD_TOKEN_KEY) || "";
+      const gistId = (gistInp ? gistInp.value.trim() : "") || safeGetStorage(CLOUD_GIST_ID_KEY) || "";
+
+      if (!token) {
+        setCloudModalStatus("⚠️ GitHub Personal Access Token을 입력해주세요.", "error");
+        if (tokenInp) tokenInp.focus();
+        return;
+      }
+
+      const pushBtn = document.getElementById("btnCloudPush");
+      const pullBtn = document.getElementById("btnCloudPull");
+      if (pushBtn) {
+        pushBtn.disabled = true;
+        pushBtn.textContent = "⏳ 올리는 중...";
+      }
+      if (pullBtn) pullBtn.disabled = true;
+      setCloudModalStatus("🔄 클라우드에 풀이 기록과 오답노트를 업로드하는 중...", "info");
+      updateSyncBanner("🔄 클라우드에 업로드 중...");
+
+      const isNewGist = !gistId;
+      const filesObj = {};
+      filesObj[CLOUD_FILENAME] = {
+        content: JSON.stringify({
+          app: "toeic_rc_studio",
+          version: 1,
+          state: appState,
+          updated_at: new Date().toISOString()
+        }, null, 2)
+      };
+
+      const payload = {
+        description: "TOEIC RC Studio Cloud Sync Data",
+        public: false,
+        files: filesObj
+      };
+
+      try {
+        const url = isNewGist
+          ? "https://api.github.com/gists"
+          : "https://api.github.com/gists/" + encodeURIComponent(gistId);
+        const method = isNewGist ? "POST" : "PATCH";
+
+        const res = await fetch(url, {
+          method: method,
+          headers: {
+            "Authorization": "token " + token,
+            "Accept": "application/vnd.github.v3+json",
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          throw new Error("GitHub API 인증 또는 Gist ID를 확인해주세요. (HTTP " + res.status + ")");
+        }
+        const data = await res.json();
+
+        safeSetStorage(CLOUD_TOKEN_KEY, token);
+        safeSetStorage(CLOUD_GIST_ID_KEY, data.id);
+        if (gistInp) gistInp.value = data.id;
+        clearCloudDirty();
+
+        const timeStr = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        updateSyncBanner("☁️ 클라우드 업로드 완료 (" + timeStr + ")");
+
+        if (showFeedback) {
+          if (isNewGist) {
+            setCloudModalStatus(
+              "✔️ 새 클라우드 저장소 생성 및 업로드 완료! Gist ID: " + data.id +
+              " (위 📋 복사 버튼으로 ID를 복사해 다른 기기에 입력하세요.)",
+              "success"
+            );
+            showToast("☁️ 새 Gist 생성 및 업로드 완료!");
+          } else {
+            showToast("☁️ 클라우드에 최신 데이터를 업로드했습니다!");
+            closeCloudModal();
+          }
+        }
+      } catch (err) {
+        updateSyncBanner();
+        setCloudModalStatus("❌ 업로드 실패: " + (err && err.message ? err.message : "네트워크 오류"), "error");
+        if (showFeedback) showToast("클라우드 업로드에 실패했습니다.");
+      } finally {
+        if (pushBtn) {
+          pushBtn.disabled = false;
+          pushBtn.textContent = "⬆️ 올리기";
+        }
+        if (pullBtn) pullBtn.disabled = false;
+      }
+    }
+
+    function cloudPull(showFeedback) {
+      const tokenInp = document.getElementById("gistTokenInput");
+      const gistInp = document.getElementById("gistIdInput");
+      const token = (tokenInp ? tokenInp.value.trim() : "") || safeGetStorage(CLOUD_TOKEN_KEY) || "";
+      const gistId = (gistInp ? gistInp.value.trim() : "") || safeGetStorage(CLOUD_GIST_ID_KEY) || "";
+
+      if (!token || !gistId) {
+        setCloudModalStatus("⚠️ 먼저 Token과 Gist ID를 모두 입력해주세요.", "error");
+        return;
+      }
+
+      if (showFeedback && isCloudDirty()) {
+        showConfirmModal(
+          "클라우드 데이터 불러오기",
+          "현재 기기에 아직 클라우드에 올리지 않은 변경사항이 있습니다.
+클라우드 데이터로 덮어쓰시겠습니까?",
+          () => executeCloudPull(token, gistId, showFeedback)
+        );
+        return;
+      }
+
+      executeCloudPull(token, gistId, showFeedback);
+    }
+
+    async function executeCloudPull(token, gistId, showFeedback) {
+      const pushBtn = document.getElementById("btnCloudPush");
+      const pullBtn = document.getElementById("btnCloudPull");
+      if (pullBtn) {
+        pullBtn.disabled = true;
+        pullBtn.textContent = "⏳ 불러오는 중...";
+      }
+      if (pushBtn) pushBtn.disabled = true;
+      setCloudModalStatus("🔄 클라우드에서 최신 데이터를 불러오는 중...", "info");
+      updateSyncBanner("🔄 클라우드에서 불러오는 중...");
+
+      try {
+        const res = await fetch("https://api.github.com/gists/" + encodeURIComponent(gistId), {
+          headers: {
+            "Authorization": "token " + token,
+            "Accept": "application/vnd.github.v3+json"
+          }
+        });
+        if (!res.ok) {
+          throw new Error("클라우드 데이터를 찾을 수 없습니다. (HTTP " + res.status + ")");
+        }
+        const data = await res.json();
+        const fileObj = data.files && data.files[CLOUD_FILENAME];
+        if (!fileObj) {
+          throw new Error("해당 Gist에 토익 RC 백업 파일(" + CLOUD_FILENAME + ")이 없습니다.");
+        }
+
+        let rawContent = fileObj.content || "";
+        if (fileObj.truncated && fileObj.raw_url) {
+          const rawRes = await fetch(fileObj.raw_url);
+          if (rawRes.ok) rawContent = await rawRes.text();
+        }
+        if (!rawContent) {
+          throw new Error("백업 파일 내용이 비어 있습니다.");
+        }
+
+        const parsed = JSON.parse(rawContent);
+        const importedState = parsed.state || parsed;
+        if (!importedState || typeof importedState !== "object" || (!importedState.answers && !importedState.wrongNotes)) {
+          throw new Error("올바른 토익 RC 동기화 데이터 형식이 아닙니다.");
+        }
+
+        appState = Object.assign({}, appState, importedState);
+        appState.partFilter = "all";
+        if (!appState.answers || typeof appState.answers !== "object") appState.answers = {};
+        if (!appState.gradedTests || typeof appState.gradedTests !== "object") appState.gradedTests = {};
+        if (!appState.wrongNotes || typeof appState.wrongNotes !== "object") appState.wrongNotes = {};
+
+        safeSetStorage(CLOUD_TOKEN_KEY, token);
+        safeSetStorage(CLOUD_GIST_ID_KEY, gistId);
+        clearCloudDirty();
+        saveState(true);
+
+        populateTestSelects();
+        syncToggleUIs();
+        renderOmrList();
+        renderWrongNotes();
+
+        const timeStr = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        updateSyncBanner("☁️ 클라우드에서 불러옴 (" + timeStr + ")");
+
+        if (showFeedback) {
+          showToast("☁️ 클라우드에서 최신 풀이 기록과 오답노트를 불러왔습니다!");
+          closeCloudModal();
+        }
+      } catch (err) {
+        updateSyncBanner();
+        setCloudModalStatus("❌ 불러오기 실패: " + (err && err.message ? err.message : "네트워크 오류"), "error");
+        if (showFeedback) showToast("클라우드 불러오기에 실패했습니다.");
+      } finally {
+        if (pullBtn) {
+          pullBtn.disabled = false;
+          pullBtn.textContent = "⬇️ 불러오기";
+        }
+        if (pushBtn) pushBtn.disabled = false;
+      }
+    }
+
+    // =========================================================================
     // 13. GLOBAL KEYBOARD SHORTCUTS
     // =========================================================================
     window.addEventListener("keydown", (e) => {
-      const tag = document.activeElement ? document.activeElement.tagName.toLowerCase() : "";
-      if (tag === "input" || tag === "textarea" || tag === "select") return;
-
       if (e.code === "Escape") {
+        closeCloudModal();
+        closeSettingsModal();
+        closeConfirmModal(false);
         hideDragTransPopup();
         cancelHoverTranslate();
         return;
       }
+
+      const tag = document.activeElement ? document.activeElement.tagName.toLowerCase() : "";
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
 
       if (e.key === "t" || e.key === "T" || e.key === "ㅅ" || e.code === "KeyT") {
         e.preventDefault();
