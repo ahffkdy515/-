@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>토익 RC·LC 실전 PDF 뷰어 &amp; 실시간 채점·오답노트·번역기 v14</title>
+  <title>토익 RC·LC 실전 PDF 뷰어 &amp; 실시간 채점·오답노트·번역기 v15</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -34,10 +34,10 @@
     html, body {
       margin: 0;
       padding: 0;
-      height: 100%;
+      min-height: 100%;
       background-color: var(--bg-main);
       color: #1f2937;
-      overflow: hidden;
+      overflow: auto;
     }
 
     /* Custom Scrollbars */
@@ -270,7 +270,7 @@
     }
   </style>
 </head>
-<body class="flex flex-col h-screen w-screen overflow-hidden bg-[#f4f6f9]">
+<body class="flex flex-col w-full bg-[#f4f6f9]">
 
   <!-- ==================== 1. TOP HEADER BAR ==================== -->
   <header class="bg-white border-b border-slate-200 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 shadow-sm z-30">
@@ -280,7 +280,7 @@
       </div>
       <div class="min-w-0">
         <h1 class="text-sm sm:text-base font-bold text-slate-800 truncate">
-          토익 RC·LC 실전 PDF 뷰어 &amp; 실시간 채점·오답노트·번역기 <span class="text-[11px] font-medium text-slate-400">v14</span>
+          토익 RC·LC 실전 PDF 뷰어 &amp; 실시간 채점·오답노트·번역기 <span class="text-[11px] font-medium text-slate-400">v15</span>
         </h1>
         <div class="flex items-center gap-2 text-[11px] sm:text-xs text-slate-500">
           <span id="currentFileName" class="truncate max-w-[180px] sm:max-w-[280px] font-medium text-slate-600">PDF 파일을 열어주세요</span>
@@ -325,7 +325,7 @@
   </div>
 
   <!-- ==================== 2. MAIN SPLIT WORKSPACE ==================== -->
-  <main id="workspaceContainer" class="flex-1 flex flex-col md:flex-row min-h-0 w-full overflow-hidden relative">
+  <main id="workspaceContainer" class="flex flex-col md:flex-row min-h-0 w-full overflow-hidden relative" style="flex:none;height:calc(100vh - 64px)">
 
     <!-- ========== LEFT PANEL: PDF VIEWER ========== -->
     <section id="leftPdfPanel" class="flex flex-col bg-[#e9edf3] min-h-0 min-w-0 md:w-[58%] h-full">
@@ -1185,7 +1185,28 @@
       }
     });
 
+    // 페이지 전체 스크롤: 작업 영역은 "화면 높이 - 위쪽 막대" 로 딱 맞추되, 창이 낮으면 최소 높이를 지켜서 페이지 전체가 스크롤되게 함
+    const WORKSPACE_MIN_H = 760;
+    function fitWorkspaceHeight() {
+      const main = document.getElementById("workspaceContainer");
+      if (!main) return;
+      let others = 0;
+      Array.from(document.body.children).forEach((el) => {
+        if (el === main || el.tagName === "SCRIPT") return;
+        const cs = getComputedStyle(el);
+        if (cs.display === "none" || cs.position === "fixed" || cs.position === "absolute") return;
+        others += el.offsetHeight;
+      });
+      main.style.height = Math.max(window.innerHeight - others, WORKSPACE_MIN_H) + "px";
+    }
+    window.addEventListener("resize", fitWorkspaceHeight);
+    if (window.ResizeObserver) {
+      const hdr = document.querySelector("body > header");
+      if (hdr) new ResizeObserver(fitWorkspaceHeight).observe(hdr);
+    }
+
     function initApp() {
+      fitWorkspaceHeight();
       loadState();
       migrateVocabCloudSettings();
       activeQuestionNum = getQuestionRange(getCurrentSection()).start;
