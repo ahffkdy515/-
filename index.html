@@ -1,0 +1,2451 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>토익 RC 실전 PDF 뷰어 &amp; 실시간 채점·오답노트·번역기</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & Noto Sans KR -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <!-- PDF.js & TextLayer CSS -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf_viewer.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+  <style>
+    :root {
+      --bg-main: #f4f6f9;
+      --primary: #1565c0;
+      --primary-hover: #0d47a1;
+      --accent: #ffb74d;
+      --purple: #5e35b1;
+    }
+
+    * {
+      box-sizing: border-box;
+      font-family: 'Inter', 'Noto Sans KR', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background-color: var(--bg-main);
+      color: #1f2937;
+      overflow: hidden;
+    }
+
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #edf0f5;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* Draggable Split Divider */
+    .split-divider {
+      width: 7px;
+      cursor: col-resize;
+      background: #e2e8f0;
+      transition: background 0.15s;
+      position: relative;
+      flex-shrink: 0;
+      z-index: 20;
+    }
+    .split-divider:hover,
+    .split-divider.dragging {
+      background: #64b5f6;
+    }
+    .split-divider::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 3px;
+      height: 36px;
+      border-radius: 999px;
+      background: #94a3b8;
+    }
+
+    /* PDF Page Wrapper & TextLayer Alignment */
+    #pdfPageWrapper {
+      position: relative;
+      display: inline-block;
+      background: #ffffff;
+      box-shadow: 0 6px 24px rgba(15, 23, 42, 0.14);
+      border-radius: 6px;
+      overflow: hidden;
+      margin: 0 auto;
+    }
+    #pdfCanvas {
+      display: block;
+    }
+    #pdfTextLayer {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      opacity: 0.25;
+      line-height: 1.0;
+      user-select: text;
+      -webkit-user-select: text;
+      cursor: text;
+    }
+    #pdfTextLayer span,
+    #pdfTextLayer br {
+      color: transparent;
+      position: absolute;
+      white-space: pre;
+      cursor: text;
+      transform-origin: 0% 0%;
+    }
+    #pdfTextLayer ::selection {
+      background: rgba(94, 53, 177, 0.35);
+      color: transparent;
+    }
+
+    /* Hover Word Translation Tooltip */
+    .hover-trans-tooltip {
+      position: fixed;
+      z-index: 3000;
+      pointer-events: none;
+      display: none;
+      background: #1e293b;
+      color: #ffffff;
+      padding: 8px 13px;
+      border-radius: 10px;
+      font-size: 14px;
+      line-height: 1.45;
+      max-width: 300px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      word-break: keep-all;
+    }
+    .hover-trans-word {
+      color: #ffe082;
+      font-weight: 700;
+      margin-right: 6px;
+    }
+
+    /* Drag / Selection Sentence Translation Popup */
+    .drag-trans-popup {
+      position: fixed;
+      z-index: 3100;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      background: #ffffff;
+      border: 2px solid #7e57c2;
+      border-radius: 12px;
+      padding: 12px 14px;
+      max-width: 440px;
+      min-width: 240px;
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.22);
+    }
+
+    /* OMR Option Buttons */
+    .omr-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 9999px;
+      font-size: 13px;
+      font-weight: 700;
+      border: 2px solid #cbd5e1;
+      background: #ffffff;
+      color: #334155;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.12s ease;
+      cursor: pointer;
+      user-select: none;
+    }
+    .omr-btn:hover {
+      border-color: #64b5f6;
+      background: #eff6ff;
+    }
+    .omr-btn.selected-neutral {
+      background: #1565c0;
+      border-color: #1565c0;
+      color: #ffffff;
+    }
+    .omr-btn.selected-correct {
+      background: #2e7d32;
+      border-color: #2e7d32;
+      color: #ffffff;
+      box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.2);
+    }
+    .omr-btn.selected-wrong {
+      background: #c62828;
+      border-color: #c62828;
+      color: #ffffff;
+      box-shadow: 0 0 0 3px rgba(198, 40, 40, 0.2);
+    }
+    .omr-btn.reveal-correct {
+      background: #c8e6c9;
+      border-color: #2e7d32;
+      color: #1b5e20;
+      box-shadow: 0 0 0 3px rgba(46, 125, 50, 0.22);
+    }
+
+    /* Active OMR Row highlight */
+    .omr-row.active-row {
+      background-color: #f0f7ff;
+      border-color: #90caf9;
+    }
+
+    /* Toast Notification */
+    #toastContainer {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 4000;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .toast-item {
+      background: #1e293b;
+      color: #fff;
+      padding: 10px 18px;
+      border-radius: 9999px;
+      font-size: 13.5px;
+      font-weight: 600;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.22);
+      animation: toastIn 0.2s ease-out;
+    }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Dropzone overlay */
+    .drop-active {
+      outline: 3px dashed #1565c0;
+      outline-offset: -8px;
+      background-color: #e3f2fd !important;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen overflow-hidden bg-[#f4f6f9]">
+
+  <!-- ==================== 1. TOP HEADER BAR ==================== -->
+  <header class="bg-white border-b border-slate-200 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 shadow-sm z-30">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-[#1565c0] text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-sm">
+        RC
+      </div>
+      <div class="min-w-0">
+        <h1 class="text-sm sm:text-base font-bold text-slate-800 truncate">
+          토익 RC 실전 PDF 뷰어 &amp; 실시간 채점·오답노트·번역기
+        </h1>
+        <div class="flex items-center gap-2 text-[11px] sm:text-xs text-slate-500">
+          <span id="currentFileName" class="truncate max-w-[180px] sm:max-w-[280px] font-medium text-slate-600">PDF 파일을 열어주세요</span>
+          <span class="text-slate-300">|</span>
+          <span id="autoSaveStatus" class="text-emerald-700 font-semibold flex items-center gap-1 shrink-0">
+            <span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span> 로컬 자동저장 중
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+      <button type="button" onclick="document.getElementById('pdfFileInput').click()"
+        class="px-3 py-1.5 rounded-lg bg-[#1565c0] hover:bg-[#0d47a1] text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer">
+        📂 PDF 파일 열기
+      </button>
+      <input type="file" id="pdfFileInput" accept="application/pdf,.pdf" class="hidden" onchange="handlePdfFileSelect(event)" />
+
+      <button type="button" onclick="exportBackupJson()"
+        class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs sm:text-sm font-semibold transition cursor-pointer">
+        📤 백업
+      </button>
+      <button type="button" onclick="document.getElementById('jsonImportInput').click()"
+        class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs sm:text-sm font-semibold transition cursor-pointer">
+        📥 불러오기
+      </button>
+      <input type="file" id="jsonImportInput" accept=".json,application/json" class="hidden" onchange="importBackupJson(event)" />
+    </div>
+  </header>
+
+  <!-- ==================== MOBILE VIEW SWITCHER (< 768px) ==================== -->
+  <div class="md:hidden grid grid-cols-2 bg-white border-b border-slate-200 shrink-0">
+    <button type="button" id="mobileTabPdf" onclick="setMobileView('pdf')"
+      class="py-2.5 text-sm font-bold text-[#1565c0] border-b-2 border-[#1565c0] bg-blue-50/60">
+      📄 PDF 문제지
+    </button>
+    <button type="button" id="mobileTabPanel" onclick="setMobileView('panel')"
+      class="py-2.5 text-sm font-bold text-slate-600 border-b-2 border-transparent">
+      📝 채점·오답·번역
+    </button>
+  </div>
+
+  <!-- ==================== 2. MAIN SPLIT WORKSPACE ==================== -->
+  <main id="workspaceContainer" class="flex-1 flex flex-col md:flex-row min-h-0 w-full overflow-hidden relative">
+
+    <!-- ========== LEFT PANEL: PDF VIEWER ========== -->
+    <section id="leftPdfPanel" class="flex flex-col bg-[#e9edf3] min-h-0 min-w-0 md:w-[58%] h-full">
+      <!-- PDF Toolbar -->
+      <div class="bg-white border-b border-slate-200 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+        <!-- Page Navigation -->
+        <div class="flex items-center gap-1">
+          <button type="button" onclick="changePdfPage(-1)" title="이전 페이지"
+            class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-300">
+            ◀ 이전
+          </button>
+          <div class="flex items-center gap-1 text-xs font-semibold text-slate-700 px-1">
+            <input type="number" id="pdfPageInput" min="1" value="1"
+              class="w-12 text-center py-1 rounded-md border border-slate-300 bg-white font-bold text-slate-800 focus:outline-none focus:border-[#1565c0]"
+              onkeydown="if(event.key==='Enter') jumpToInputPage()"
+              onchange="jumpToInputPage()" />
+            <span class="text-slate-400">/</span>
+            <span id="pdfTotalPages">0</span>
+          </div>
+          <button type="button" onclick="changePdfPage(1)" title="다음 페이지"
+            class="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-300">
+            다음 ▶
+          </button>
+        </div>
+
+        <!-- Zoom Controls -->
+        <div class="flex items-center gap-1">
+          <button type="button" onclick="adjustZoom(-0.15)" title="축소"
+            class="w-7 h-7 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold border border-slate-300 flex items-center justify-center">
+            −
+          </button>
+          <span id="pdfZoomLabel" class="text-xs font-bold text-slate-700 w-12 text-center">100%</span>
+          <button type="button" onclick="adjustZoom(0.15)" title="확대"
+            class="w-7 h-7 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold border border-slate-300 flex items-center justify-center">
+            +
+          </button>
+          <button type="button" onclick="fitPdfWidth()"
+            class="px-2 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-300">
+            너비 맞춤
+          </button>
+        </div>
+
+        <!-- Translation Feature Toggles -->
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" id="btnToggleHoverTrans" onclick="toggleHoverTranslate()"
+            class="px-2.5 py-1 rounded-full text-xs font-bold border transition bg-[#ede7f6] text-[#4527a0] border-[#b39ddb]">
+            단어 호버 해석 ON
+          </button>
+          <button type="button" id="btnToggleDragTrans" onclick="toggleDragTranslate()"
+            class="px-2.5 py-1 rounded-full text-xs font-bold border transition bg-[#ede7f6] text-[#4527a0] border-[#b39ddb]">
+            드래그 문장 해석 ON
+          </button>
+        </div>
+      </div>
+
+      <!-- PDF Scroll Viewport / Drag & Drop Zone -->
+      <div id="pdfScrollArea" class="flex-1 overflow-auto p-3 sm:p-5 relative flex flex-col items-center">
+        <!-- Empty State (before PDF loaded) -->
+        <div id="pdfEmptyState"
+          class="my-auto max-w-md w-full bg-white rounded-2xl border-2 border-dashed border-slate-300 p-8 text-center shadow-sm flex flex-col items-center gap-4">
+          <div class="w-16 h-16 rounded-2xl bg-blue-50 text-[#1565c0] flex items-center justify-center text-3xl">
+            📄
+          </div>
+          <div>
+            <h2 class="text-lg font-bold text-slate-800 mb-1">토익 RC 기출 PDF를 불러오세요</h2>
+            <p class="text-sm text-slate-500 leading-relaxed">
+              이곳으로 PDF 파일을 드래그 앤 드롭하거나<br>아래 버튼을 눌러 파일을 선택할 수 있습니다.
+            </p>
+          </div>
+          <button type="button" onclick="document.getElementById('pdfFileInput').click()"
+            class="px-5 py-2.5 rounded-xl bg-[#1565c0] hover:bg-[#0d47a1] text-white font-bold text-sm shadow transition cursor-pointer">
+            📂 PDF 파일 선택하기
+          </button>
+          <div class="w-full bg-slate-50 rounded-xl p-3.5 text-left text-xs text-slate-600 space-y-1.5 border border-slate-200">
+            <div class="font-bold text-slate-700">✨ 지원 기능 안내</div>
+            <div>• <b>Test 1~10 (1,000문제)</b> 정답표 완벽 내장 및 즉시 채점</div>
+            <div>• <b>단어 호버 해석</b>: PDF 영어 단어에 마우스를 올리면 뜻 표시</div>
+            <div>• <b>드래그 문장 해석</b>: 영어 문장을 드래그하면 한국어 해석·발음·메모 저장</div>
+            <div>• <b>오답노트 연동</b>: 틀린 문제와 현재 PDF 페이지 번호 자동 기록</div>
+          </div>
+        </div>
+
+        <!-- Rendered PDF Page Container -->
+        <div id="pdfPageWrapper" class="hidden">
+          <canvas id="pdfCanvas"></canvas>
+          <div id="pdfTextLayer" class="textLayer"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== DRAGGABLE DIVIDER (Desktop only) ========== -->
+    <div id="splitDivider" class="split-divider hidden md:block" title="좌우 너비 조절"></div>
+
+    <!-- ========== RIGHT PANEL: STUDY CONTROL PANEL ========== -->
+    <section id="rightStudyPanel" class="hidden md:flex flex-col bg-white min-h-0 min-w-0 flex-1 h-full border-l border-slate-200">
+      <!-- 3 Main Tabs -->
+      <nav class="grid grid-cols-3 bg-slate-50 border-b border-slate-200 p-1.5 gap-1.5 shrink-0">
+        <button type="button" id="tabBtnOmr" onclick="switchRightTab('omr')"
+          class="py-2 px-2 rounded-lg text-xs sm:text-sm font-bold transition bg-[#1565c0] text-white shadow-sm">
+          📝 OMR 실시간 채점
+        </button>
+        <button type="button" id="tabBtnNotes" onclick="switchRightTab('notes')"
+          class="py-2 px-2 rounded-lg text-xs sm:text-sm font-bold transition bg-white text-slate-700 hover:bg-slate-100 border border-slate-200 flex items-center justify-center gap-1">
+          <span>📌 오답노트</span>
+          <span id="notesCountBadge" class="px-1.5 py-0.5 text-[11px] rounded-full bg-amber-100 text-amber-800 font-bold">0</span>
+        </button>
+        <button type="button" id="tabBtnTrans" onclick="switchRightTab('trans')"
+          class="py-2 px-2 rounded-lg text-xs sm:text-sm font-bold transition bg-white text-slate-700 hover:bg-slate-100 border border-slate-200">
+          🌐 빠른 번역기
+        </button>
+      </nav>
+
+      <!-- ==================== TAB 1: OMR REALTIME GRADING ==================== -->
+      <div id="panelOmr" class="flex-1 flex flex-col min-h-0 overflow-hidden">
+        <!-- Test & Part Controls -->
+        <div class="p-3 border-b border-slate-200 bg-white space-y-2.5 shrink-0">
+          <!-- Row 1: Test Select + Reset -->
+          <div class="flex items-center gap-2">
+            <select id="testSelect" onchange="onTestChange()"
+              class="flex-1 py-2 px-3 rounded-lg border-2 border-[#90caf9] bg-white font-bold text-sm text-slate-800 focus:outline-none focus:border-[#1565c0] cursor-pointer">
+            </select>
+            <button type="button" onclick="confirmResetCurrentTest()"
+              class="px-2.5 py-2 rounded-lg bg-white hover:bg-red-50 text-red-600 border border-red-200 text-xs font-bold shrink-0 transition">
+              🔄 회차 초기화
+            </button>
+          </div>
+
+          <!-- Row 2: Part Quick-Jump Buttons -->
+          <div class="grid grid-cols-4 gap-1.5">
+            <button type="button" id="partBtnAll" onclick="selectPartFilter('all')"
+              class="py-1.5 rounded-lg text-xs font-bold border transition bg-[#e3f2fd] text-[#1565c0] border-[#90caf9]">
+              전체
+            </button>
+            <button type="button" id="partBtn5" onclick="selectPartFilter('p5')"
+              class="py-1.5 rounded-lg text-xs font-bold border transition bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100">
+              Part 5
+            </button>
+            <button type="button" id="partBtn6" onclick="selectPartFilter('p6')"
+              class="py-1.5 rounded-lg text-xs font-bold border transition bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100">
+              Part 6
+            </button>
+            <button type="button" id="partBtn7" onclick="selectPartFilter('p7')"
+              class="py-1.5 rounded-lg text-xs font-bold border transition bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100">
+              Part 7
+            </button>
+          </div>
+
+          <!-- Row 3: Mode Toggles -->
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-2.5 py-2 rounded-lg border border-slate-200">
+            <div class="flex items-center gap-3 flex-wrap">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 select-none">
+                <input type="checkbox" id="chkInstantGrade" checked onchange="toggleInstantGrade()"
+                  class="w-4 h-4 accent-[#1565c0] rounded cursor-pointer" />
+                즉시 채점 모드
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer text-xs font-bold text-slate-700 select-none">
+                <input type="checkbox" id="chkAutoSaveWrong" checked onchange="toggleAutoSaveWrong()"
+                  class="w-4 h-4 accent-[#e65100] rounded cursor-pointer" />
+                오답 자동 저장
+              </label>
+            </div>
+            <button type="button" id="btnGradeAll" onclick="gradeCurrentTestExamMode()"
+              class="hidden px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+              ✅ 채점하기
+            </button>
+          </div>
+
+          <!-- Row 4: Live Score Bar -->
+          <div class="grid grid-cols-4 gap-1.5 text-center">
+            <div class="bg-emerald-50 border border-emerald-200 rounded-lg py-1.5 px-1">
+              <div class="text-[11px] text-emerald-700 font-semibold">맞음</div>
+              <div id="scoreCorrect" class="text-sm font-bold text-emerald-800">0</div>
+            </div>
+            <div class="bg-red-50 border border-red-200 rounded-lg py-1.5 px-1">
+              <div class="text-[11px] text-red-700 font-semibold">틀림</div>
+              <div id="scoreWrong" class="text-sm font-bold text-red-800">0</div>
+            </div>
+            <div class="bg-slate-50 border border-slate-200 rounded-lg py-1.5 px-1">
+              <div class="text-[11px] text-slate-600 font-semibold">푼 문제</div>
+              <div id="scoreSolved" class="text-sm font-bold text-slate-800">0 / 100</div>
+            </div>
+            <div class="bg-blue-50 border border-blue-200 rounded-lg py-1.5 px-1">
+              <div class="text-[11px] text-blue-700 font-semibold">정답률</div>
+              <div id="scoreRate" class="text-sm font-bold text-[#1565c0]">0%</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Scrollable OMR Question List (101~200) -->
+        <div id="omrListContainer" class="flex-1 overflow-y-auto p-2.5 space-y-1.5 bg-[#f8fafc]">
+          <!-- Rendered dynamically by JS -->
+        </div>
+      </div>
+
+      <!-- ==================== TAB 2: WRONG-ANSWER NOTEBOOK ==================== -->
+      <div id="panelNotes" class="hidden flex-1 flex-col min-h-0 overflow-hidden">
+        <!-- Filters & Controls -->
+        <div class="p-3 border-b border-slate-200 bg-white space-y-2 shrink-0">
+          <div class="flex items-center gap-2">
+            <select id="notesTestFilter" onchange="renderWrongNotes()"
+              class="py-1.5 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-700 focus:outline-none focus:border-[#1565c0]">
+              <option value="all">전체 회차</option>
+            </select>
+            <input type="text" id="notesSearchInput" oninput="renderWrongNotes()"
+              placeholder="문제 번호, 메모, 단어 검색..."
+              class="flex-1 py-1.5 px-3 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-[#1565c0]" />
+          </div>
+          <div class="flex items-center justify-between bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-amber-900 select-none">
+              <input type="checkbox" id="chkHideNoteAnswers" onchange="toggleHideNoteAnswers()"
+                class="w-4 h-4 accent-amber-600 rounded cursor-pointer" />
+              🙈 정답 가리고 다시 풀기
+            </label>
+            <span id="notesFilterCount" class="text-xs font-bold text-amber-800">총 0문제</span>
+          </div>
+        </div>
+
+        <!-- Notes Cards Container -->
+        <div id="wrongNotesContainer" class="flex-1 overflow-y-auto p-3 space-y-3 bg-[#f8fafc]">
+          <!-- Rendered dynamically by JS -->
+        </div>
+      </div>
+
+      <!-- ==================== TAB 3: GOOGLE-STYLE QUICK TRANSLATOR ==================== -->
+      <div id="panelTrans" class="hidden flex-1 flex-col min-h-0 overflow-y-auto p-3 space-y-3 bg-[#f8fafc]">
+        <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm space-y-3">
+          <!-- Language Bar -->
+          <div class="flex items-center gap-2">
+            <select id="gtransSourceLang" onchange="onGtransLangChange()"
+              class="flex-1 py-1.5 px-2.5 rounded-lg border border-slate-300 text-xs sm:text-sm font-bold text-[#1565c0] bg-white focus:outline-none focus:border-[#1565c0]">
+              <option value="auto" selected>언어 자동 감지</option>
+              <option value="en">영어</option>
+              <option value="ko">한국어</option>
+            </select>
+            <button type="button" onclick="swapGtransLangs()" title="언어 바꾸기"
+              class="w-8 h-8 rounded-full border border-slate-300 bg-white hover:bg-slate-100 text-slate-600 font-bold flex items-center justify-center shrink-0">
+              ⇄
+            </button>
+            <select id="gtransTargetLang" onchange="onGtransLangChange()"
+              class="flex-1 py-1.5 px-2.5 rounded-lg border border-slate-300 text-xs sm:text-sm font-bold text-[#1565c0] bg-white focus:outline-none focus:border-[#1565c0]">
+              <option value="ko" selected>한국어</option>
+              <option value="en">영어</option>
+            </select>
+          </div>
+
+          <!-- Input Pane -->
+          <div class="border border-slate-300 rounded-xl p-2.5 bg-white focus-within:border-[#1565c0] transition">
+            <div class="flex items-start gap-1">
+              <textarea id="gtransInput" rows="3"
+                placeholder="영어 단어·문장 또는 한국어 입력 (Enter: 즉시 번역, 단축키 T)"
+                oninput="onGtransInput()"
+                onkeydown="if(event.key==='Enter' && !event.shiftKey){ event.preventDefault(); runGtransNow(); }"
+                class="w-full border-none outline-none resize-none text-base font-medium text-slate-800 bg-transparent leading-relaxed"></textarea>
+              <button type="button" id="gtransClearBtn" onclick="clearGtrans()" title="지우기"
+                class="hidden px-2 py-0.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-full text-sm font-bold">
+                ✕
+              </button>
+            </div>
+            <div class="flex items-center justify-between pt-2 mt-1 border-t border-slate-100">
+              <button type="button" onclick="speakGtransSource()" title="원문 발음 듣기"
+                class="px-2 py-1 rounded-md hover:bg-slate-100 text-slate-600 text-xs font-bold">
+                🔊 발음 듣기
+              </button>
+              <span id="gtransDetectedBadge" class="text-[11px] text-slate-400 font-medium">단축키 [T]로 바로 이동</span>
+            </div>
+          </div>
+
+          <!-- Spell Suggestion -->
+          <div id="gtransSpell" class="hidden text-xs text-slate-600 px-1"></div>
+
+          <!-- Output Pane -->
+          <div class="border border-slate-200 rounded-xl p-2.5 bg-slate-50">
+            <div id="gtransOutput" class="text-base font-semibold text-slate-400 min-h-[68px] whitespace-pre-wrap break-words leading-relaxed">
+              번역 결과가 여기에 표시됩니다.
+            </div>
+            <div class="flex items-center justify-between pt-2 mt-2 border-t border-slate-200/80 gap-1 flex-wrap">
+              <div class="flex items-center gap-1">
+                <button type="button" onclick="copyGtransResult()"
+                  class="px-2 py-1 rounded-md hover:bg-slate-200/70 text-slate-600 text-xs font-bold">
+                  📋 복사
+                </button>
+                <button type="button" onclick="speakGtransResult()"
+                  class="px-2 py-1 rounded-md hover:bg-slate-200/70 text-slate-600 text-xs font-bold">
+                  🔊 듣기
+                </button>
+              </div>
+              <button type="button" id="btnGtransAddMemo" onclick="addGtransToActiveNote()"
+                class="hidden px-2.5 py-1 rounded-md bg-[#ffb74d] hover:bg-[#ffa726] text-slate-900 text-xs font-bold transition">
+                📝 오답노트 메모에 추가
+              </button>
+            </div>
+          </div>
+
+          <!-- Expandable Dictionary Breakdown (dt=bd) -->
+          <div id="gtransDict" class="hidden flex-col gap-2 pt-2 border-t border-slate-200"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== 3. FLOATING HOVER TRANSLATION TOOLTIP ==================== -->
+  <div id="hoverTransTooltip" class="hover-trans-tooltip"></div>
+
+  <!-- ==================== 4. FLOATING DRAG / SELECTION POPUP ==================== -->
+  <div id="dragTransPopup" class="drag-trans-popup">
+    <div class="flex items-center justify-between border-b border-dashed border-purple-200 pb-1.5 gap-2">
+      <span class="text-xs font-bold text-[#5e35b1]">🌐 선택 문장 자동 해석</span>
+      <div class="flex items-center gap-1">
+        <button type="button" onclick="speakDraggedSelection()"
+          class="px-2 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-xs font-bold">
+          🔊 듣기
+        </button>
+        <button type="button" onclick="copyDraggedTranslation()"
+          class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
+          📋 복사
+        </button>
+        <button type="button" onclick="hideDragTransPopup()"
+          class="px-1.5 py-0.5 rounded hover:bg-slate-100 text-slate-500 text-xs font-bold">
+          ✕
+        </button>
+      </div>
+    </div>
+    <div id="dragTransSrc" class="text-xs text-slate-500 max-h-16 overflow-y-auto leading-snug break-words"></div>
+    <div id="dragTransKo" class="text-[15px] font-bold text-emerald-900 leading-relaxed break-words whitespace-pre-wrap"></div>
+    <div class="flex justify-end pt-1 border-t border-slate-100">
+      <button type="button" onclick="appendDraggedToCurrentNote()"
+        class="px-2.5 py-1 rounded-lg bg-[#ffb74d] hover:bg-[#ffa726] text-slate-900 text-xs font-bold transition">
+        📝 현재 오답노트 메모에 추가
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== 5. CUSTOM CONFIRMATION MODAL (NO native alert/confirm) ==================== -->
+  <div id="confirmModal" class="fixed inset-0 bg-slate-900/45 hidden items-center justify-center z-[3500] p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+      <h3 id="confirmModalTitle" class="text-base font-bold text-slate-800">확인</h3>
+      <p id="confirmModalMessage" class="text-sm text-slate-600 leading-relaxed whitespace-pre-wrap"></p>
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="closeConfirmModal(false)"
+          class="px-4 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold">
+          취소
+        </button>
+        <button type="button" id="confirmModalOkBtn" onclick="closeConfirmModal(true)"
+          class="px-4 py-2 rounded-lg bg-[#1565c0] hover:bg-[#0d47a1] text-white text-sm font-bold">
+          확인
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 6. TOAST CONTAINER ==================== -->
+  <div id="toastContainer"></div>
+
+  <script>
+    // =========================================================================
+    // 1. BUILT-IN EXACT ANSWER KEYS (TEST 1 ~ TEST 10, Q101 ~ Q200 = 1,000 Qs)
+    // =========================================================================
+    const ANSWER_KEYS = {
+      1: "BDCBDDADABABACDCDBAADABADDCCCBDDABCABBACBCABDACBBCBDABADBBABACDCCDADBCADBCCBCCABADBCCCDBABDCABCACCDB",
+      2: "CCABDACDCDADCACAABBDCAACBBDDBBCADACCCABCACCDBAABADACABDCBDDBCDBDBACBDBDACADBBCDBADCCBCDABDBCADBDABCB",
+      3: "ACABDDBDCBAABDDCADBCCCAADBADCACDBABDCCAACBABDABCCDDCACBCDABDBCDCBDCBCDABCDBBDACBDACBABADACDBCDACBABD",
+      4: "CBABDCCBADDCCDAABACDDDCBDADABDCDABCBBACBCACDAAADDBCABCDBCCCACBDBBDCAADCBBADBDAABDBDBDCBDADDBCCDDABCD",
+      5: "DACBCBBCCABCDBAADADDDAABCCBDCDBCADBCCAADCBBDACBBCDDAADCBDACCBDABCADCBDCDBCDDCADBCCACDAADBBCAADCACBDA",
+      6: "BBCCBCCDAAAACCABDCCAADDDBADACABACBCACDBDCBADBBCBDCCDADBACCBBADCDABABDCCBAADBDAABBCBDDCDAABBADDAABDAB",
+      7: "ADACBCCCABBCDABACABACBBDDDACBDBAADDCDBCDBDDBADCBCDBCACDABBCBDADBDACBACBDCACBBACDCDABBCABDCDDCAACABBD",
+      8: "AABACDBDBCADBACACAAACCDADBCCBABDACCABDBCDCBADADCCBDABCCABCCADDCBDACABDCACCBCBDAACDCBDABDBCBDAADBDDAC",
+      9: "BBDBBDDCDACAAABACCACAADBADDDAACCBBDDBCCABAABCDADBDBACAABDBDBCBDBCBDABCADBDCDBCACBCBDDDABDCCBCBDCDBAA",
+      10: "BACDCCBCCABDADDBDCBADCDBBDCAAADBBADCACBCADDACBDACBDBABDDBACBCCAABBDDDCBDBCDBDADCCDADACABDCBBCADCCBAB"
+    };
+
+    // Combined 283-page PDF page mapping (Test start pages & Part offsets)
+    const TEST_START_PAGES = {
+      1: 4, 2: 32, 3: 60, 4: 88, 5: 116,
+      6: 144, 7: 172, 8: 200, 9: 228, 10: 256
+    };
+    const PART_OFFSETS = {
+      all: 0,
+      p5: 0,
+      p6: 3,
+      p7: 7
+    };
+
+    const STORAGE_KEY = "toeic_rc_app_v1";
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    let appState = {
+      currentTest: 1,
+      partFilter: "all", // 'all' | 'p5' | 'p6' | 'p7'
+      instantGrade: true,
+      autoSaveWrong: true,
+      hoverTranslate: true,
+      dragTranslate: true,
+      hideNoteAnswers: false,
+      answers: {},       // { "1": { "101": "B", ... }, ... }
+      gradedTests: {},   // { "1": true } (for exam mode)
+      wrongNotes: {}     // { "1-104": { test:1, q:104, myAnswer:"A", correctAnswer:"B", page:4, memo:"", updatedAt: ... } }
+    };
+
+    let activeQuestionNum = 101;
+    let activeRightTab = "omr";
+    let noteResolveChoices = {}; // temporary re-solve choices when hideNoteAnswers is ON
+
+    // PDF.js Runtime State
+    let pdfDoc = null;
+    let pdfCurrentPage = 1;
+    let pdfTotalPages = 0;
+    let pdfScale = 1.25;
+    let currentRenderTask = null;
+    let currentTextLayerTask = null;
+
+    // Translation Runtime State
+    const quickTransCache = {};
+    let hoverTimer = null;
+    let hoverSeq = 0;
+    let lastHoverWord = "";
+    let dragSeq = 0;
+    let lastDragSelectTime = 0;
+    let lastDraggedSrc = "";
+    let lastDraggedKo = "";
+
+    // Inline Translator Runtime State
+    let gtransTimer = null;
+    let gtransSeq = 0;
+    let gtransLastEng = "";
+    let gtransLastKor = "";
+    let gtransLastMain = "";
+    let gtransLastTargetLang = "ko";
+    let gtransDictExpanded = false;
+    let gtransLastDictGroups = [];
+    let gtransLastQuery = "";
+
+    // Confirm Modal Callback
+    let confirmCallback = null;
+
+    // Configure PDF.js Worker
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+
+    // =========================================================================
+    // 3. SAFE STORAGE & INITIALIZATION
+    // =========================================================================
+    function safeGetStorage(key) {
+      try { return localStorage.getItem(key); } catch (e) { return null; }
+    }
+    function safeSetStorage(key, val) {
+      try { localStorage.setItem(key, val); } catch (e) {}
+    }
+
+    function loadState() {
+      const raw = safeGetStorage(STORAGE_KEY);
+      if (!raw) return;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          appState = Object.assign({}, appState, parsed);
+          if (!appState.answers || typeof appState.answers !== "object") appState.answers = {};
+          if (!appState.gradedTests || typeof appState.gradedTests !== "object") appState.gradedTests = {};
+          if (!appState.wrongNotes || typeof appState.wrongNotes !== "object") appState.wrongNotes = {};
+        }
+      } catch (e) {}
+    }
+
+    function saveState() {
+      safeSetStorage(STORAGE_KEY, JSON.stringify(appState));
+      const el = document.getElementById("autoSaveStatus");
+      if (el) {
+        el.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500 inline-block"></span> 저장됨 (' +
+          new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + ')';
+      }
+    }
+
+    function getCorrectAnswer(testNum, qNum) {
+      const keyStr = ANSWER_KEYS[testNum] || "";
+      const idx = qNum - 101;
+      return (idx >= 0 && idx < keyStr.length) ? keyStr[idx] : "";
+    }
+
+    function getPartName(qNum) {
+      if (qNum <= 130) return "Part 5";
+      if (qNum <= 146) return "Part 6";
+      return "Part 7";
+    }
+
+    function initApp() {
+      loadState();
+      populateTestSelects();
+      syncToggleUIs();
+      renderOmrList();
+      updateScoreBar();
+      renderWrongNotes();
+      initSplitter();
+      initPdfDropzone();
+      initPdfHoverListener();
+    }
+
+    function populateTestSelects() {
+      const testSel = document.getElementById("testSelect");
+      const filterSel = document.getElementById("notesTestFilter");
+      testSel.innerHTML = "";
+      filterSel.innerHTML = '<option value="all">전체 회차</option>';
+
+      for (let t = 1; t <= 10; t++) {
+        const opt1 = document.createElement("option");
+        opt1.value = String(t);
+        opt1.textContent = "기출 TEST " + t + " (101~200번)";
+        if (t === Number(appState.currentTest)) opt1.selected = true;
+        testSel.appendChild(opt1);
+
+        const opt2 = document.createElement("option");
+        opt2.value = String(t);
+        opt2.textContent = "TEST " + t;
+        filterSel.appendChild(opt2);
+      }
+    }
+
+    function syncToggleUIs() {
+      document.getElementById("chkInstantGrade").checked = !!appState.instantGrade;
+      document.getElementById("chkAutoSaveWrong").checked = !!appState.autoSaveWrong;
+      document.getElementById("chkHideNoteAnswers").checked = !!appState.hideNoteAnswers;
+
+      const gradeBtn = document.getElementById("btnGradeAll");
+      gradeBtn.classList.toggle("hidden", !!appState.instantGrade);
+
+      updateTranslateToggleButtons();
+      updatePartButtonsUI();
+    }
+
+    // =========================================================================
+    // 4. UI UTILITIES: TOAST, CUSTOM CONFIRM MODAL, CLIPBOARD, TTS
+    // =========================================================================
+    function showToast(msg) {
+      const container = document.getElementById("toastContainer");
+      const item = document.createElement("div");
+      item.className = "toast-item";
+      item.textContent = msg;
+      container.appendChild(item);
+      setTimeout(() => {
+        item.style.opacity = "0";
+        item.style.transition = "opacity 0.25s";
+        setTimeout(() => item.remove(), 260);
+      }, 2200);
+    }
+
+    function showConfirmModal(title, message, onConfirm, danger = false) {
+      document.getElementById("confirmModalTitle").textContent = title;
+      document.getElementById("confirmModalMessage").textContent = message;
+      const okBtn = document.getElementById("confirmModalOkBtn");
+      okBtn.className = danger
+        ? "px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-bold"
+        : "px-4 py-2 rounded-lg bg-[#1565c0] hover:bg-[#0d47a1] text-white text-sm font-bold";
+      confirmCallback = onConfirm;
+      const modal = document.getElementById("confirmModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeConfirmModal(confirmed) {
+      const modal = document.getElementById("confirmModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+      const cb = confirmCallback;
+      confirmCallback = null;
+      if (confirmed && typeof cb === "function") cb();
+    }
+
+    function copyTextSafe(text) {
+      if (!text) return false;
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+        return ok;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function speakText(text) {
+      if (!text) return;
+      try {
+        if ("speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.lang = "en-US";
+          utter.rate = 0.95;
+          window.speechSynthesis.speak(utter);
+        }
+      } catch (e) {}
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // =========================================================================
+    // 5. RESPONSIVE SPLIT-SCREEN & MOBILE VIEW SWITCHER
+    // =========================================================================
+    function setMobileView(view) {
+      const left = document.getElementById("leftPdfPanel");
+      const right = document.getElementById("rightStudyPanel");
+      const tabPdf = document.getElementById("mobileTabPdf");
+      const tabPanel = document.getElementById("mobileTabPanel");
+
+      if (view === "pdf") {
+        left.classList.remove("hidden");
+        left.classList.add("flex");
+        right.classList.add("hidden");
+        right.classList.remove("flex");
+        tabPdf.className = "py-2.5 text-sm font-bold text-[#1565c0] border-b-2 border-[#1565c0] bg-blue-50/60";
+        tabPanel.className = "py-2.5 text-sm font-bold text-slate-600 border-b-2 border-transparent";
+        if (pdfDoc) renderPdfPage(pdfCurrentPage);
+      } else {
+        left.classList.add("hidden");
+        left.classList.remove("flex");
+        right.classList.remove("hidden");
+        right.classList.add("flex");
+        tabPanel.className = "py-2.5 text-sm font-bold text-[#1565c0] border-b-2 border-[#1565c0] bg-blue-50/60";
+        tabPdf.className = "py-2.5 text-sm font-bold text-slate-600 border-b-2 border-transparent";
+      }
+    }
+
+    function initSplitter() {
+      const divider = document.getElementById("splitDivider");
+      const left = document.getElementById("leftPdfPanel");
+      const workspace = document.getElementById("workspaceContainer");
+      let isDragging = false;
+
+      divider.addEventListener("mousedown", (e) => {
+        isDragging = true;
+        divider.classList.add("dragging");
+        document.body.style.cursor = "col-resize";
+        e.preventDefault();
+      });
+
+      document.addEventListener("mousemove", (e) => {
+        if (!isDragging) return;
+        const rect = workspace.getBoundingClientRect();
+        const pct = ((e.clientX - rect.left) / rect.width) * 100;
+        const clamped = Math.max(28, Math.min(76, pct));
+        left.style.width = clamped + "%";
+      });
+
+      document.addEventListener("mouseup", () => {
+        if (!isDragging) return;
+        isDragging = false;
+        divider.classList.remove("dragging");
+        document.body.style.cursor = "";
+      });
+    }
+
+    function switchRightTab(tab) {
+      activeRightTab = tab;
+      const panels = {
+        omr: document.getElementById("panelOmr"),
+        notes: document.getElementById("panelNotes"),
+        trans: document.getElementById("panelTrans")
+      };
+      const btns = {
+        omr: document.getElementById("tabBtnOmr"),
+        notes: document.getElementById("tabBtnNotes"),
+        trans: document.getElementById("tabBtnTrans")
+      };
+
+      Object.keys(panels).forEach((k) => {
+        if (k === tab) {
+          panels[k].classList.remove("hidden");
+          panels[k].classList.add("flex");
+          btns[k].className = "py-2 px-2 rounded-lg text-xs sm:text-sm font-bold transition bg-[#1565c0] text-white shadow-sm flex items-center justify-center gap-1";
+        } else {
+          panels[k].classList.add("hidden");
+          panels[k].classList.remove("flex");
+          btns[k].className = "py-2 px-2 rounded-lg text-xs sm:text-sm font-bold transition bg-white text-slate-700 hover:bg-slate-100 border border-slate-200 flex items-center justify-center gap-1";
+        }
+      });
+
+      if (tab === "notes") renderWrongNotes();
+    }
+
+    // =========================================================================
+    // 6. PDF VIEWER (PDF.JS + HiDPI CANVAS + ALIGNED TEXTLAYER)
+    // =========================================================================
+    function initPdfDropzone() {
+      const zone = document.getElementById("pdfScrollArea");
+      ["dragenter", "dragover"].forEach((ev) => {
+        zone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          zone.classList.add("drop-active");
+        });
+      });
+      ["dragleave", "drop"].forEach((ev) => {
+        zone.addEventListener(ev, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          zone.classList.remove("drop-active");
+        });
+      });
+      zone.addEventListener("drop", (e) => {
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (files && files.length > 0) {
+          const file = files[0];
+          if (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")) {
+            loadPdfFromFile(file);
+          } else {
+            showToast("PDF 파일(.pdf)만 열 수 있습니다.");
+          }
+        }
+      });
+    }
+
+    function handlePdfFileSelect(event) {
+      const file = event.target.files && event.target.files[0];
+      if (file) loadPdfFromFile(file);
+      event.target.value = "";
+    }
+
+    async function loadPdfFromFile(file) {
+      if (!window.pdfjsLib) {
+        showToast("PDF.js 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인해주세요.");
+        return;
+      }
+      try {
+        showToast("PDF 파일을 불러오는 중...");
+        const arrayBuffer = await file.arrayBuffer();
+        const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+        pdfDoc = await loadingTask.promise;
+        pdfTotalPages = pdfDoc.numPages;
+
+        document.getElementById("currentFileName").textContent = file.name;
+        document.getElementById("pdfTotalPages").textContent = String(pdfTotalPages);
+        document.getElementById("pdfPageInput").max = String(pdfTotalPages);
+        document.getElementById("pdfEmptyState").classList.add("hidden");
+        document.getElementById("pdfPageWrapper").classList.remove("hidden");
+
+        // Jump to currently selected Test/Part start page if within range
+        const startPage = getMappedPageForTestAndPart(appState.currentTest, appState.partFilter);
+        pdfCurrentPage = (startPage <= pdfTotalPages) ? startPage : 1;
+
+        await fitPdfWidth();
+        showToast("PDF 로드 완료! (총 " + pdfTotalPages + "페이지)");
+      } catch (err) {
+        console.error(err);
+        showToast("PDF를 여는 중 오류가 발생했습니다.");
+      }
+    }
+
+    function getMappedPageForTestAndPart(testNum, partFilter) {
+      const base = TEST_START_PAGES[testNum] || 1;
+      const offset = PART_OFFSETS[partFilter] || 0;
+      return base + offset;
+    }
+
+    async function renderPdfPage(pageNum) {
+      if (!pdfDoc) return;
+      const safePage = Math.max(1, Math.min(pdfTotalPages, pageNum));
+      pdfCurrentPage = safePage;
+      document.getElementById("pdfPageInput").value = String(safePage);
+      document.getElementById("pdfZoomLabel").textContent = Math.round(pdfScale * 100) + "%";
+
+      cancelHoverTranslate();
+      hideDragTransPopup();
+
+      // Cancel any ongoing render task
+      if (currentRenderTask) {
+        try { currentRenderTask.cancel(); } catch (e) {}
+        currentRenderTask = null;
+      }
+      if (currentTextLayerTask) {
+        try { currentTextLayerTask.cancel(); } catch (e) {}
+        currentTextLayerTask = null;
+      }
+
+      try {
+        const page = await pdfDoc.getPage(safePage);
+        const viewport = page.getViewport({ scale: pdfScale });
+        const dpr = window.devicePixelRatio || 1;
+
+        const wrapper = document.getElementById("pdfPageWrapper");
+        const canvas = document.getElementById("pdfCanvas");
+        const textLayerDiv = document.getElementById("pdfTextLayer");
+        const ctx = canvas.getContext("2d");
+
+        wrapper.style.width = Math.floor(viewport.width) + "px";
+        wrapper.style.height = Math.floor(viewport.height) + "px";
+
+        canvas.width = Math.floor(viewport.width * dpr);
+        canvas.height = Math.floor(viewport.height * dpr);
+        canvas.style.width = Math.floor(viewport.width) + "px";
+        canvas.style.height = Math.floor(viewport.height) + "px";
+
+        const renderContext = {
+          canvasContext: ctx,
+          viewport: viewport,
+          transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null
+        };
+
+        currentRenderTask = page.render(renderContext);
+        await currentRenderTask.promise;
+        currentRenderTask = null;
+
+        // Render Interactive TextLayer accurately aligned over Canvas
+        textLayerDiv.innerHTML = "";
+        textLayerDiv.style.setProperty("--scale-factor", viewport.scale);
+        textLayerDiv.style.width = Math.floor(viewport.width) + "px";
+        textLayerDiv.style.height = Math.floor(viewport.height) + "px";
+
+        const textContent = await page.getTextContent();
+        currentTextLayerTask = pdfjsLib.renderTextLayer({
+          textContentSource: textContent,
+          container: textLayerDiv,
+          viewport: viewport,
+          textDivs: []
+        });
+        await currentTextLayerTask.promise;
+        currentTextLayerTask = null;
+      } catch (err) {
+        if (err && err.name !== "RenderingCancelledException") {
+          console.error("PDF render error:", err);
+        }
+      }
+    }
+
+    function changePdfPage(delta) {
+      if (!pdfDoc) return;
+      const next = pdfCurrentPage + delta;
+      if (next >= 1 && next <= pdfTotalPages) {
+        renderPdfPage(next);
+        document.getElementById("pdfScrollArea").scrollTop = 0;
+      }
+    }
+
+    function jumpToInputPage() {
+      if (!pdfDoc) return;
+      const val = parseInt(document.getElementById("pdfPageInput").value, 10);
+      if (!isNaN(val)) {
+        renderPdfPage(val);
+        document.getElementById("pdfScrollArea").scrollTop = 0;
+      }
+    }
+
+    function jumpToPdfPage(pageNum) {
+      if (!pdfDoc) {
+        showToast("먼저 PDF 파일을 열어주세요.");
+        return;
+      }
+      if (pageNum >= 1 && pageNum <= pdfTotalPages) {
+        renderPdfPage(pageNum);
+        document.getElementById("pdfScrollArea").scrollTop = 0;
+        // On mobile, switch to PDF view automatically when user clicks jump button
+        if (window.innerWidth < 768) {
+          setMobileView("pdf");
+        }
+      }
+    }
+
+    function adjustZoom(delta) {
+      if (!pdfDoc) return;
+      pdfScale = Math.max(0.5, Math.min(3.0, +(pdfScale + delta).toFixed(2)));
+      renderPdfPage(pdfCurrentPage);
+    }
+
+    async function fitPdfWidth() {
+      if (!pdfDoc) return;
+      const scrollArea = document.getElementById("pdfScrollArea");
+      const availWidth = Math.max(280, scrollArea.clientWidth - 40);
+      try {
+        const page = await pdfDoc.getPage(pdfCurrentPage);
+        const unscaled = page.getViewport({ scale: 1.0 });
+        pdfScale = Math.max(0.5, Math.min(2.4, availWidth / unscaled.width));
+        await renderPdfPage(pdfCurrentPage);
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 7. TRANSLATION ENGINE (Google Translate + MyMemory Fallback + Cache)
+    // =========================================================================
+    async function fetchKoreanTranslation(text) {
+      const q = (text || "").trim();
+      if (!q) return "";
+      const cacheKey = "en2ko:" + q.toLowerCase();
+      if (quickTransCache[cacheKey]) return quickTransCache[cacheKey];
+
+      // 1st: Google Translate free endpoint
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        const url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ko&dt=t&q=" + encodeURIComponent(q);
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timer);
+        if (res.ok) {
+          const data = await res.json();
+          if (Array.isArray(data) && Array.isArray(data[0])) {
+            const translated = data[0].map((part) => (part && part[0]) ? part[0] : "").join("").trim();
+            if (translated) {
+              quickTransCache[cacheKey] = translated;
+              return translated;
+            }
+          }
+        }
+      } catch (e) {}
+
+      // 2nd Fallback: MyMemory API
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        const url = "https://api.mymemory.translated.net/get?q=" + encodeURIComponent(q) + "&langpair=en|ko";
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timer);
+        if (res.ok) {
+          const data = await res.json();
+          const translated = data && data.responseData && data.responseData.translatedText
+            ? data.responseData.translatedText.trim() : "";
+          if (translated) {
+            quickTransCache[cacheKey] = translated;
+            return translated;
+          }
+        }
+      } catch (e) {}
+
+      return "";
+    }
+
+    async function fetchWordHoverMeaning(word) {
+      const clean = (word || "").trim();
+      if (!clean) return "";
+      const cacheKey = "w:" + clean.toLowerCase();
+      if (quickTransCache[cacheKey]) return quickTransCache[cacheKey];
+
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3200);
+        const url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=ko&dt=t&dt=bd&q=" + encodeURIComponent(clean);
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timer);
+        if (res.ok) {
+          const data = await res.json();
+          let mainText = "";
+          if (Array.isArray(data) && Array.isArray(data[0])) {
+            mainText = data[0].map((p) => (p && p[0]) ? p[0] : "").join("").trim();
+          }
+          // Combine top dictionary meanings if available
+          let combined = mainText;
+          if (Array.isArray(data) && Array.isArray(data[1]) && data[1][0] && Array.isArray(data[1][0][1])) {
+            const topTerms = data[1][0][1].slice(0, 3).map((s) => String(s).trim()).filter(Boolean);
+            if (topTerms.length > 0) {
+              if (!topTerms.includes(mainText) && mainText) {
+                combined = mainText + ", " + topTerms.slice(0, 2).join(", ");
+              } else {
+                combined = topTerms.join(", ");
+              }
+            }
+          }
+          if (combined) {
+            quickTransCache[cacheKey] = combined;
+            return combined;
+          }
+        }
+      } catch (e) {}
+
+      const fallback = await fetchKoreanTranslation(clean);
+      if (fallback) quickTransCache[cacheKey] = fallback;
+      return fallback;
+    }
+
+    // =========================================================================
+    // 8. PDF WORD HOVER TRANSLATION & DRAG SENTENCE TRANSLATION
+    // =========================================================================
+    function updateTranslateToggleButtons() {
+      const hBtn = document.getElementById("btnToggleHoverTrans");
+      const dBtn = document.getElementById("btnToggleDragTrans");
+
+      if (appState.hoverTranslate) {
+        hBtn.textContent = "단어 호버 해석 ON";
+        hBtn.className = "px-2.5 py-1 rounded-full text-xs font-bold border transition bg-[#ede7f6] text-[#4527a0] border-[#b39ddb]";
+      } else {
+        hBtn.textContent = "단어 호버 해석 OFF";
+        hBtn.className = "px-2.5 py-1 rounded-full text-xs font-bold border transition bg-slate-100 text-slate-500 border-slate-300";
+      }
+
+      if (appState.dragTranslate) {
+        dBtn.textContent = "드래그 문장 해석 ON";
+        dBtn.className = "px-2.5 py-1 rounded-full text-xs font-bold border transition bg-[#ede7f6] text-[#4527a0] border-[#b39ddb]";
+      } else {
+        dBtn.textContent = "드래그 문장 해석 OFF";
+        dBtn.className = "px-2.5 py-1 rounded-full text-xs font-bold border transition bg-slate-100 text-slate-500 border-slate-300";
+      }
+    }
+
+    function toggleHoverTranslate() {
+      appState.hoverTranslate = !appState.hoverTranslate;
+      if (!appState.hoverTranslate) cancelHoverTranslate();
+      updateTranslateToggleButtons();
+      saveState();
+    }
+
+    function toggleDragTranslate() {
+      appState.dragTranslate = !appState.dragTranslate;
+      if (!appState.dragTranslate) hideDragTransPopup();
+      updateTranslateToggleButtons();
+      saveState();
+    }
+
+    function extractWordAtPoint(clientX, clientY) {
+      let node = null;
+      let offset = 0;
+
+      if (document.caretRangeFromPoint) {
+        const range = document.caretRangeFromPoint(clientX, clientY);
+        if (!range) return null;
+        node = range.startContainer;
+        offset = range.startOffset;
+      } else if (document.caretPositionFromPoint) {
+        const pos = document.caretPositionFromPoint(clientX, clientY);
+        if (!pos) return null;
+        node = pos.offsetNode;
+        offset = pos.offset;
+      } else {
+        return null;
+      }
+
+      if (!node || node.nodeType !== Node.TEXT_NODE) return null;
+      const text = node.textContent || "";
+      if (!text || offset < 0 || offset > text.length) return null;
+
+      const isWordChar = (ch) => /[a-zA-Z'-]/.test(ch);
+      let start = offset;
+      let end = offset;
+
+      // If cursor is right after a word char, step back 1
+      if (start > 0 && !isWordChar(text[start]) && isWordChar(text[start - 1])) {
+        start--;
+        end = start;
+      }
+      if (!isWordChar(text[start])) return null;
+
+      while (start > 0 && isWordChar(text[start - 1])) start--;
+      while (end < text.length && isWordChar(text[end])) end++;
+
+      const word = text.slice(start, end).replace(/^['-]+|['-]+$/g, "");
+      if (word.length < 2 || !/[a-zA-Z]{2,}/.test(word)) return null;
+      return word;
+    }
+
+    function positionFloatingEl(el, x, y, preferAbove = true) {
+      el.style.visibility = "hidden";
+      el.style.display = el.classList.contains("drag-trans-popup") ? "flex" : "block";
+      const w = el.offsetWidth || 220;
+      const h = el.offsetHeight || 44;
+      const margin = 12;
+
+      let left = x - w / 2;
+      if (left < margin) left = margin;
+      if (left + w > window.innerWidth - margin) {
+        left = Math.max(margin, window.innerWidth - w - margin);
+      }
+
+      let top;
+      if (preferAbove) {
+        top = y - h - 14;
+        if (top < margin) top = y + 18;
+      } else {
+        top = y + 14;
+        if (top + h > window.innerHeight - margin) {
+          top = Math.max(margin, y - h - 14);
+        }
+      }
+
+      el.style.left = Math.round(left) + "px";
+      el.style.top = Math.round(top) + "px";
+      el.style.visibility = "visible";
+    }
+
+    function cancelHoverTranslate() {
+      if (hoverTimer) {
+        clearTimeout(hoverTimer);
+        hoverTimer = null;
+      }
+      hoverSeq++;
+      lastHoverWord = "";
+      const tip = document.getElementById("hoverTransTooltip");
+      if (tip) tip.style.display = "none";
+    }
+
+    function initPdfHoverListener() {
+      const textLayer = document.getElementById("pdfTextLayer");
+      textLayer.addEventListener("mousemove", (e) => {
+        if (!appState.hoverTranslate) return;
+        if (e.buttons !== 0) {
+          cancelHoverTranslate();
+          return;
+        }
+        const dragPopup = document.getElementById("dragTransPopup");
+        if (dragPopup && dragPopup.style.display === "flex") return;
+        const sel = window.getSelection ? window.getSelection().toString().trim() : "";
+        if (sel.length > 0) return;
+
+        const word = extractWordAtPoint(e.clientX, e.clientY);
+        if (!word) {
+          cancelHoverTranslate();
+          return;
+        }
+
+        const lower = word.toLowerCase();
+        const tip = document.getElementById("hoverTransTooltip");
+
+        if (lower === lastHoverWord && tip.style.display === "block") {
+          positionFloatingEl(tip, e.clientX, e.clientY, true);
+          return;
+        }
+
+        if (hoverTimer) clearTimeout(hoverTimer);
+        lastHoverWord = lower;
+        const mySeq = ++hoverSeq;
+        const cx = e.clientX;
+        const cy = e.clientY;
+
+        hoverTimer = setTimeout(async () => {
+          if (mySeq !== hoverSeq || !appState.hoverTranslate) return;
+
+          const cached = quickTransCache["w:" + lower];
+          if (cached) {
+            tip.innerHTML = '<span class="hover-trans-word">' + escapeHtml(word) + '</span>' + escapeHtml(cached);
+            positionFloatingEl(tip, cx, cy, true);
+            return;
+          }
+
+          tip.innerHTML = '<span class="hover-trans-word">' + escapeHtml(word) + '</span><span class="text-slate-300">해석 중...</span>';
+          positionFloatingEl(tip, cx, cy, true);
+
+          const meaning = await fetchWordHoverMeaning(word);
+          if (mySeq !== hoverSeq) return;
+          if (meaning) {
+            tip.innerHTML = '<span class="hover-trans-word">' + escapeHtml(word) + '</span>' + escapeHtml(meaning);
+            positionFloatingEl(tip, cx, cy, true);
+          } else {
+            tip.style.display = "none";
+          }
+        }, 200);
+      });
+
+      textLayer.addEventListener("mouseleave", () => {
+        cancelHoverTranslate();
+      });
+    }
+
+    function hideDragTransPopup() {
+      dragSeq++;
+      const popup = document.getElementById("dragTransPopup");
+      if (popup) popup.style.display = "none";
+    }
+
+    function speakDraggedSelection() {
+      if (lastDraggedSrc) speakText(lastDraggedSrc);
+    }
+
+    function copyDraggedTranslation() {
+      if (!lastDraggedKo) return;
+      const ok = copyTextSafe(lastDraggedKo);
+      if (ok) showToast("해석이 클립보드에 복사되었습니다.");
+    }
+
+    async function handleTextSelectionTranslate() {
+      if (!appState.dragTranslate) return;
+      const sel = window.getSelection ? window.getSelection() : null;
+      if (!sel || sel.isCollapsed) return;
+
+      const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : "";
+      if (activeTag === "input" || activeTag === "textarea") return;
+
+      const selectedText = sel.toString().replace(/\s+/g, " ").trim();
+      if (selectedText.length < 2 || selectedText.length > 500 || !/[a-zA-Z]/.test(selectedText)) return;
+
+      const popup = document.getElementById("dragTransPopup");
+      if (popup && sel.anchorNode && popup.contains(sel.anchorNode)) return;
+
+      let rect = null;
+      try { rect = sel.getRangeAt(0).getBoundingClientRect(); } catch (e) {}
+      if (!rect || (rect.width === 0 && rect.height === 0)) return;
+
+      lastDragSelectTime = Date.now();
+      lastDraggedSrc = selectedText;
+      lastDraggedKo = "";
+      cancelHoverTranslate();
+
+      const srcEl = document.getElementById("dragTransSrc");
+      const koEl = document.getElementById("dragTransKo");
+      srcEl.textContent = selectedText;
+
+      const mySeq = ++dragSeq;
+      const centerX = rect.left + rect.width / 2;
+      const bottomY = rect.bottom;
+
+      const cached = quickTransCache["en2ko:" + selectedText.toLowerCase()];
+      if (cached) {
+        lastDraggedKo = cached;
+        koEl.textContent = cached;
+        positionFloatingEl(popup, centerX, bottomY, false);
+        return;
+      }
+
+      koEl.textContent = "⏳ 문장을 해석하는 중...";
+      positionFloatingEl(popup, centerX, bottomY, false);
+
+      const translated = await fetchKoreanTranslation(selectedText);
+      if (mySeq !== dragSeq) return;
+      if (translated) {
+        lastDraggedKo = translated;
+        koEl.textContent = translated;
+        positionFloatingEl(popup, centerX, bottomY, false);
+      } else {
+        koEl.textContent = "해석을 불러오지 못했습니다. 네트워크를 확인해주세요.";
+      }
+    }
+
+    function appendDraggedToCurrentNote() {
+      if (!lastDraggedSrc) return;
+      const snippet = lastDraggedSrc + (lastDraggedKo ? "\n→ " + lastDraggedKo : "");
+      appendTextToActiveWrongNote(snippet);
+      hideDragTransPopup();
+    }
+
+    function appendTextToActiveWrongNote(snippet) {
+      const t = Number(appState.currentTest);
+      const q = Number(activeQuestionNum) || 101;
+      const key = t + "-" + q;
+      const testAnswers = appState.answers[String(t)] || {};
+      const myAns = testAnswers[String(q)] || "";
+      const correctAns = getCorrectAnswer(t, q);
+
+      if (!appState.wrongNotes[key]) {
+        appState.wrongNotes[key] = {
+          test: t,
+          q: q,
+          myAnswer: myAns,
+          correctAnswer: correctAns,
+          page: pdfDoc ? pdfCurrentPage : getMappedPageForTestAndPart(t, appState.partFilter),
+          memo: snippet,
+          updatedAt: Date.now()
+        };
+      } else {
+        const existing = appState.wrongNotes[key].memo || "";
+        appState.wrongNotes[key].memo = existing ? (existing + "\n\n" + snippet) : snippet;
+        appState.wrongNotes[key].updatedAt = Date.now();
+      }
+      saveState();
+      renderWrongNotes();
+      renderOmrList();
+      showToast("📝 TEST " + t + " - " + q + "번 오답노트 메모에 추가되었습니다!");
+    }
+
+    document.addEventListener("mousedown", (e) => {
+      cancelHoverTranslate();
+      const popup = document.getElementById("dragTransPopup");
+      if (popup && popup.style.display === "flex" && !popup.contains(e.target)) {
+        hideDragTransPopup();
+      }
+    });
+
+    document.addEventListener("mouseup", (e) => {
+      const popup = document.getElementById("dragTransPopup");
+      if (popup && popup.contains(e.target)) return;
+      setTimeout(handleTextSelectionTranslate, 20);
+    });
+
+    document.addEventListener("touchend", (e) => {
+      const popup = document.getElementById("dragTransPopup");
+      if (popup && popup.contains(e.target)) return;
+      setTimeout(handleTextSelectionTranslate, 180);
+    });
+
+    // =========================================================================
+    // 9. TAB 1: OMR REALTIME GRADING LOGIC
+    // =========================================================================
+    function onTestChange() {
+      appState.currentTest = parseInt(document.getElementById("testSelect").value, 10) || 1;
+      activeQuestionNum = getFirstQuestionForPart(appState.partFilter);
+      saveState();
+      renderOmrList();
+      updateScoreBar();
+      if (pdfDoc) {
+        const targetPage = getMappedPageForTestAndPart(appState.currentTest, appState.partFilter);
+        if (targetPage <= pdfTotalPages) jumpToPdfPage(targetPage);
+      }
+    }
+
+    function getFirstQuestionForPart(part) {
+      if (part === "p6") return 131;
+      if (part === "p7") return 147;
+      return 101;
+    }
+
+    function selectPartFilter(part) {
+      appState.partFilter = part;
+      activeQuestionNum = getFirstQuestionForPart(part);
+      saveState();
+      updatePartButtonsUI();
+      renderOmrList();
+      document.getElementById("omrListContainer").scrollTop = 0;
+
+      if (pdfDoc) {
+        const targetPage = getMappedPageForTestAndPart(appState.currentTest, part);
+        if (targetPage <= pdfTotalPages) jumpToPdfPage(targetPage);
+      }
+    }
+
+    function updatePartButtonsUI() {
+      const map = {
+        all: "partBtnAll",
+        p5: "partBtn5",
+        p6: "partBtn6",
+        p7: "partBtn7"
+      };
+      Object.keys(map).forEach((k) => {
+        const btn = document.getElementById(map[k]);
+        if (!btn) return;
+        if (k === appState.partFilter) {
+          btn.className = "py-1.5 rounded-lg text-xs font-bold border transition bg-[#e3f2fd] text-[#1565c0] border-[#90caf9]";
+        } else {
+          btn.className = "py-1.5 rounded-lg text-xs font-bold border transition bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100";
+        }
+      });
+    }
+
+    function toggleInstantGrade() {
+      appState.instantGrade = document.getElementById("chkInstantGrade").checked;
+      document.getElementById("btnGradeAll").classList.toggle("hidden", !!appState.instantGrade);
+      saveState();
+      renderOmrList();
+      updateScoreBar();
+    }
+
+    function toggleAutoSaveWrong() {
+      appState.autoSaveWrong = document.getElementById("chkAutoSaveWrong").checked;
+      saveState();
+    }
+
+    function gradeCurrentTestExamMode() {
+      const tKey = String(appState.currentTest);
+      appState.gradedTests[tKey] = true;
+      const testAns = appState.answers[tKey] || {};
+      let addedCount = 0;
+
+      if (appState.autoSaveWrong) {
+        Object.keys(testAns).forEach((qStr) => {
+          const qNum = parseInt(qStr, 10);
+          const myAns = testAns[qStr];
+          const correct = getCorrectAnswer(appState.currentTest, qNum);
+          if (myAns && myAns !== correct) {
+            const added = ensureWrongNoteSaved(appState.currentTest, qNum, myAns, correct, false);
+            if (added) addedCount++;
+          }
+        });
+      }
+
+      saveState();
+      renderOmrList();
+      updateScoreBar();
+      renderWrongNotes();
+      showToast("TEST " + appState.currentTest + " 채점 완료!" + (addedCount > 0 ? " (오답 " + addedCount + "문제 자동 저장)" : ""));
+    }
+
+    function confirmResetCurrentTest() {
+      const t = appState.currentTest;
+      showConfirmModal(
+        "TEST " + t + " 풀이 초기화",
+        "기출 TEST " + t + "의 OMR 답안 기록을 모두 초기화할까요?\n(오답노트에 저장된 메모는 그대로 유지됩니다.)",
+        () => {
+          delete appState.answers[String(t)];
+          delete appState.gradedTests[String(t)];
+          saveState();
+          renderOmrList();
+          updateScoreBar();
+          showToast("TEST " + t + " 답안이 초기화되었습니다.");
+        },
+        true
+      );
+    }
+
+    function onSelectOmrAnswer(qNum, choice) {
+      const t = Number(appState.currentTest);
+      const tKey = String(t);
+      if (!appState.answers[tKey]) appState.answers[tKey] = {};
+
+      activeQuestionNum = qNum;
+      appState.answers[tKey][String(qNum)] = choice;
+
+      const correct = getCorrectAnswer(t, qNum);
+      const isGraded = appState.instantGrade || !!appState.gradedTests[tKey];
+
+      if (isGraded && choice !== correct && appState.autoSaveWrong) {
+        ensureWrongNoteSaved(t, qNum, choice, correct, true);
+      } else if (appState.wrongNotes[t + "-" + qNum]) {
+        // Update recorded myAnswer if already in wrong notes
+        appState.wrongNotes[t + "-" + qNum].myAnswer = choice;
+      }
+
+      saveState();
+      renderOmrList();
+      updateScoreBar();
+      updateNotesBadge();
+    }
+
+    function ensureWrongNoteSaved(testNum, qNum, myAns, correctAns, updatePage) {
+      const key = testNum + "-" + qNum;
+      const pageNum = pdfDoc ? pdfCurrentPage : getMappedPageForTestAndPart(testNum, getPartFilterFromQ(qNum));
+      if (!appState.wrongNotes[key]) {
+        appState.wrongNotes[key] = {
+          test: testNum,
+          q: qNum,
+          myAnswer: myAns || "",
+          correctAnswer: correctAns,
+          page: pageNum,
+          memo: "",
+          updatedAt: Date.now()
+        };
+        return true;
+      } else {
+        appState.wrongNotes[key].myAnswer = myAns || appState.wrongNotes[key].myAnswer;
+        if (updatePage && pdfDoc) appState.wrongNotes[key].page = pdfCurrentPage;
+        appState.wrongNotes[key].updatedAt = Date.now();
+        return false;
+      }
+    }
+
+    function getPartFilterFromQ(qNum) {
+      if (qNum <= 130) return "p5";
+      if (qNum <= 146) return "p6";
+      return "p7";
+    }
+
+    function toggleManualBookmark(qNum) {
+      const t = Number(appState.currentTest);
+      const key = t + "-" + qNum;
+      activeQuestionNum = qNum;
+
+      if (appState.wrongNotes[key]) {
+        delete appState.wrongNotes[key];
+        showToast("TEST " + t + " - " + qNum + "번을 오답노트에서 제거했습니다.");
+      } else {
+        const testAns = appState.answers[String(t)] || {};
+        const myAns = testAns[String(qNum)] || "";
+        const correct = getCorrectAnswer(t, qNum);
+        ensureWrongNoteSaved(t, qNum, myAns, correct, true);
+        showToast("💾 TEST " + t + " - " + qNum + "번이 오답노트에 저장되었습니다!");
+      }
+      saveState();
+      renderOmrList();
+      renderWrongNotes();
+    }
+
+    function renderOmrList() {
+      const container = document.getElementById("omrListContainer");
+      const t = Number(appState.currentTest);
+      const tKey = String(t);
+      const testAns = appState.answers[tKey] || {};
+      const showGrade = appState.instantGrade || !!appState.gradedTests[tKey];
+
+      let startQ = 101, endQ = 200;
+      if (appState.partFilter === "p5") { startQ = 101; endQ = 130; }
+      else if (appState.partFilter === "p6") { startQ = 131; endQ = 146; }
+      else if (appState.partFilter === "p7") { startQ = 147; endQ = 200; }
+
+      const frag = document.createDocumentFragment();
+      const choices = ["A", "B", "C", "D"];
+
+      for (let q = startQ; q <= endQ; q++) {
+        const myAns = testAns[String(q)] || "";
+        const correctAns = getCorrectAnswer(t, q);
+        const isSaved = !!appState.wrongNotes[t + "-" + q];
+        const isActive = (q === activeQuestionNum);
+
+        const row = document.createElement("div");
+        row.className = "omr-row flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white border border-slate-200 transition " +
+          (isActive ? "active-row" : "hover:border-slate-300");
+        row.onclick = () => {
+          if (activeQuestionNum !== q) {
+            activeQuestionNum = q;
+            document.querySelectorAll(".omr-row.active-row").forEach((el) => el.classList.remove("active-row"));
+            row.classList.add("active-row");
+          }
+        };
+
+        // Left: Question Number
+        const numWrap = document.createElement("div");
+        numWrap.className = "w-11 shrink-0 font-bold text-sm text-slate-700";
+        numWrap.textContent = q + ".";
+        row.appendChild(numWrap);
+
+        // Middle: A B C D Buttons
+        const btnGroup = document.createElement("div");
+        btnGroup.className = "flex items-center gap-1.5";
+        choices.forEach((ch) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = ch;
+          let cls = "omr-btn";
+
+          if (myAns) {
+            if (showGrade) {
+              if (ch === myAns && myAns === correctAns) {
+                cls += " selected-correct";
+              } else if (ch === myAns && myAns !== correctAns) {
+                cls += " selected-wrong";
+              } else if (ch === correctAns && myAns !== correctAns) {
+                cls += " reveal-correct";
+              }
+            } else if (ch === myAns) {
+              cls += " selected-neutral";
+            }
+          }
+          btn.className = cls;
+          btn.onclick = (e) => {
+            e.stopPropagation();
+            onSelectOmrAnswer(q, ch);
+          };
+          btnGroup.appendChild(btn);
+        });
+        row.appendChild(btnGroup);
+
+        // Status Indicator (O / X + Correct Answer Position)
+        const statusWrap = document.createElement("div");
+        statusWrap.className = "flex-1 flex items-center justify-end min-w-[68px]";
+        if (myAns && showGrade) {
+          if (myAns === correctAns) {
+            statusWrap.innerHTML = '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">⭕ 정답</span>';
+          } else {
+            statusWrap.innerHTML = '<span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-xs font-bold">❌ 정답 (' + correctAns + ')</span>';
+          }
+        } else if (myAns) {
+          statusWrap.innerHTML = '<span class="text-xs font-semibold text-blue-600">선택됨</span>';
+        }
+        row.appendChild(statusWrap);
+
+        // Right: Manual Bookmark / Save to Wrong Note Button
+        const saveBtn = document.createElement("button");
+        saveBtn.type = "button";
+        saveBtn.title = isSaved ? "오답노트에 저장됨 (클릭 시 해제)" : "오답노트에 저장";
+        saveBtn.textContent = isSaved ? "✔️" : "💾";
+        saveBtn.className = isSaved
+          ? "w-8 h-8 rounded-lg bg-emerald-100 hover:bg-emerald-200 border border-emerald-300 text-xs flex items-center justify-center shrink-0 transition"
+          : "w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs flex items-center justify-center shrink-0 transition";
+        saveBtn.onclick = (e) => {
+          e.stopPropagation();
+          toggleManualBookmark(q);
+        };
+        row.appendChild(saveBtn);
+
+        frag.appendChild(row);
+      }
+
+      container.innerHTML = "";
+      container.appendChild(frag);
+    }
+
+    function updateScoreBar() {
+      const t = Number(appState.currentTest);
+      const tKey = String(t);
+      const testAns = appState.answers[tKey] || {};
+      const showGrade = appState.instantGrade || !!appState.gradedTests[tKey];
+
+      let solved = 0, correct = 0, wrong = 0;
+      for (let q = 101; q <= 200; q++) {
+        const ans = testAns[String(q)];
+        if (ans) {
+          solved++;
+          if (showGrade) {
+            if (ans === getCorrectAnswer(t, q)) correct++;
+            else wrong++;
+          }
+        }
+      }
+
+      document.getElementById("scoreCorrect").textContent = showGrade ? String(correct) : "-";
+      document.getElementById("scoreWrong").textContent = showGrade ? String(wrong) : "-";
+      document.getElementById("scoreSolved").textContent = solved + " / 100";
+      document.getElementById("scoreRate").textContent = (showGrade && solved > 0)
+        ? Math.round((correct / solved) * 100) + "%"
+        : (showGrade ? "0%" : "-");
+    }
+
+    // =========================================================================
+    // 10. TAB 2: WRONG-ANSWER NOTEBOOK
+    // =========================================================================
+    function updateNotesBadge() {
+      const count = Object.keys(appState.wrongNotes || {}).length;
+      const badge = document.getElementById("notesCountBadge");
+      if (badge) badge.textContent = String(count);
+    }
+
+    function toggleHideNoteAnswers() {
+      appState.hideNoteAnswers = document.getElementById("chkHideNoteAnswers").checked;
+      noteResolveChoices = {};
+      saveState();
+      renderWrongNotes();
+    }
+
+    function deleteWrongNote(key) {
+      delete appState.wrongNotes[key];
+      delete noteResolveChoices[key];
+      saveState();
+      renderWrongNotes();
+      renderOmrList();
+      showToast("오답노트 항목을 삭제했습니다.");
+    }
+
+    function updateWrongNoteMemo(key, value) {
+      if (appState.wrongNotes[key]) {
+        appState.wrongNotes[key].memo = value;
+        appState.wrongNotes[key].updatedAt = Date.now();
+        saveState();
+      }
+    }
+
+    function renderWrongNotes() {
+      updateNotesBadge();
+      const container = document.getElementById("wrongNotesContainer");
+      const filterTest = document.getElementById("notesTestFilter").value;
+      const keyword = (document.getElementById("notesSearchInput").value || "").trim().toLowerCase();
+
+      const allItems = Object.entries(appState.wrongNotes || {}).map(([key, item]) => Object.assign({ key }, item));
+
+      // Sort by Test asc, then Question asc
+      allItems.sort((a, b) => (a.test - b.test) || (a.q - b.q));
+
+      const filtered = allItems.filter((item) => {
+        if (filterTest !== "all" && String(item.test) !== filterTest) return false;
+        if (keyword) {
+          const hay = ("test " + item.test + " " + item.q + " " + (item.memo || "")).toLowerCase();
+          if (!hay.includes(keyword)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById("notesFilterCount").textContent = "총 " + filtered.length + "문제";
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-slate-500 space-y-2">
+            <div class="text-3xl">📌</div>
+            <div class="text-sm font-bold text-slate-700">저장된 오답노트 문제가 없습니다</div>
+            <p class="text-xs text-slate-500">OMR에서 틀린 문제를 자동으로 저장하거나<br>문제 옆의 💾 버튼을 눌러 저장해보세요.</p>
+          </div>`;
+        return;
+      }
+
+      const frag = document.createDocumentFragment();
+      const hideAns = !!appState.hideNoteAnswers;
+
+      filtered.forEach((item) => {
+        const card = document.createElement("div");
+        card.className = "bg-white rounded-xl border border-slate-200 p-3 shadow-sm space-y-2.5";
+
+        // Card Header
+        const header = document.createElement("div");
+        header.className = "flex items-center justify-between gap-2 flex-wrap";
+
+        const titleWrap = document.createElement("div");
+        titleWrap.className = "flex items-center gap-1.5";
+        titleWrap.innerHTML =
+          '<span class="px-2 py-0.5 rounded-md bg-[#1565c0] text-white text-xs font-bold">TEST ' + item.test + ' - ' + item.q + '번</span>' +
+          '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-semibold">' + getPartName(item.q) + '</span>';
+
+        const actionWrap = document.createElement("div");
+        actionWrap.className = "flex items-center gap-1.5";
+
+        const pageBtn = document.createElement("button");
+        pageBtn.type = "button";
+        pageBtn.className = "px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1565c0] border border-blue-200 text-xs font-bold transition";
+        pageBtn.textContent = "📄 문제 위치로 이동 (p." + (item.page || TEST_START_PAGES[item.test] || 1) + ")";
+        pageBtn.onclick = () => {
+          appState.currentTest = item.test;
+          activeQuestionNum = item.q;
+          document.getElementById("testSelect").value = String(item.test);
+          jumpToPdfPage(item.page || TEST_START_PAGES[item.test] || 1);
+        };
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.title = "삭제";
+        delBtn.className = "px-2 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 text-xs font-bold transition";
+        delBtn.textContent = "🗑️";
+        delBtn.onclick = () => deleteWrongNote(item.key);
+
+        actionWrap.appendChild(pageBtn);
+        actionWrap.appendChild(delBtn);
+        header.appendChild(titleWrap);
+        header.appendChild(actionWrap);
+        card.appendChild(header);
+
+        // Answer Area (either standard view or Hide-and-Resolve interactive view)
+        const ansRow = document.createElement("div");
+        if (!hideAns) {
+          ansRow.className = "flex items-center gap-2 text-xs bg-slate-50 px-2.5 py-1.5 rounded-lg border border-slate-200/80";
+          const myTxt = item.myAnswer ? "(" + item.myAnswer + ")" : "미선택";
+          ansRow.innerHTML =
+            '<span class="font-bold text-red-600">내 답: ' + escapeHtml(myTxt) + '</span>' +
+            '<span class="text-slate-300">|</span>' +
+            '<span class="font-bold text-emerald-700">정답: (' + escapeHtml(item.correctAnswer) + ')</span>';
+        } else {
+          ansRow.className = "flex items-center justify-between gap-2 bg-amber-50/70 px-2.5 py-2 rounded-lg border border-amber-200";
+          const chosen = noteResolveChoices[item.key] || "";
+          const btnRow = document.createElement("div");
+          btnRow.className = "flex items-center gap-1.5";
+          ["A", "B", "C", "D"].forEach((ch) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.textContent = ch;
+            let cls = "omr-btn";
+            if (chosen) {
+              if (ch === chosen && chosen === item.correctAnswer) cls += " selected-correct";
+              else if (ch === chosen && chosen !== item.correctAnswer) cls += " selected-wrong";
+              else if (ch === item.correctAnswer && chosen !== item.correctAnswer) cls += " reveal-correct";
+            }
+            b.className = cls;
+            b.onclick = () => {
+              noteResolveChoices[item.key] = ch;
+              renderWrongNotes();
+            };
+            btnRow.appendChild(b);
+          });
+          const resBadge = document.createElement("div");
+          resBadge.className = "text-xs font-bold";
+          if (chosen) {
+            resBadge.innerHTML = chosen === item.correctAnswer
+              ? '<span class="text-emerald-700">⭕ 맞았습니다!</span>'
+              : '<span class="text-red-600">❌ 정답: (' + item.correctAnswer + ')</span>';
+          } else {
+            resBadge.innerHTML = '<span class="text-amber-800">다시 풀어보세요</span>';
+          }
+          ansRow.appendChild(btnRow);
+          ansRow.appendChild(resBadge);
+        }
+        card.appendChild(ansRow);
+
+        // Memo Textarea
+        const ta = document.createElement("textarea");
+        ta.rows = 3;
+        ta.value = item.memo || "";
+        ta.placeholder = "문제 내용, 오답 이유, 모르는 단어/해석을 자유롭게 메모하세요 (자동 저장)";
+        ta.className = "w-full rounded-lg border border-slate-200 bg-slate-50/60 focus:bg-white focus:border-[#1565c0] focus:outline-none p-2 text-xs text-slate-700 leading-relaxed resize-y";
+        ta.oninput = (e) => updateWrongNoteMemo(item.key, e.target.value);
+        card.appendChild(ta);
+
+        frag.appendChild(card);
+      });
+
+      container.innerHTML = "";
+      container.appendChild(frag);
+    }
+
+    // =========================================================================
+    // 11. TAB 3: GOOGLE-STYLE QUICK TRANSLATOR
+    // =========================================================================
+    function focusQuickTranslator() {
+      switchRightTab("trans");
+      if (window.innerWidth < 768) setMobileView("panel");
+      const inp = document.getElementById("gtransInput");
+      if (inp) {
+        setTimeout(() => {
+          inp.focus();
+          inp.select();
+        }, 40);
+      }
+    }
+
+    function clearGtrans() {
+      if (gtransTimer) { clearTimeout(gtransTimer); gtransTimer = null; }
+      gtransSeq++;
+      const inp = document.getElementById("gtransInput");
+      const out = document.getElementById("gtransOutput");
+      const clr = document.getElementById("gtransClearBtn");
+      const spell = document.getElementById("gtransSpell");
+      const dict = document.getElementById("gtransDict");
+      const addBtn = document.getElementById("btnGtransAddMemo");
+      const badge = document.getElementById("gtransDetectedBadge");
+
+      inp.value = "";
+      inp.focus();
+      clr.classList.add("hidden");
+      out.textContent = "번역 결과가 여기에 표시됩니다.";
+      out.className = "text-base font-semibold text-slate-400 min-h-[68px] whitespace-pre-wrap break-words leading-relaxed";
+      spell.classList.add("hidden");
+      spell.innerHTML = "";
+      dict.classList.add("hidden");
+      dict.innerHTML = "";
+      addBtn.classList.add("hidden");
+      badge.textContent = "단축키 [T]로 바로 이동";
+      gtransLastEng = "";
+      gtransLastKor = "";
+      gtransLastMain = "";
+      gtransLastDictGroups = [];
+      gtransLastQuery = "";
+    }
+
+    function onGtransLangChange() {
+      const slEl = document.getElementById("gtransSourceLang");
+      const tlEl = document.getElementById("gtransTargetLang");
+      if (slEl.value !== "auto" && slEl.value === tlEl.value) {
+        tlEl.value = slEl.value === "en" ? "ko" : "en";
+      }
+      runGtransNow();
+    }
+
+    function swapGtransLangs() {
+      const slEl = document.getElementById("gtransSourceLang");
+      const tlEl = document.getElementById("gtransTargetLang");
+      const inp = document.getElementById("gtransInput");
+
+      const curSl = slEl.value === "auto" ? (gtransLastTargetLang === "ko" ? "en" : "ko") : slEl.value;
+      const curTl = tlEl.value;
+      slEl.value = curTl;
+      tlEl.value = curSl;
+
+      if (gtransLastMain) inp.value = gtransLastMain;
+      runGtransNow();
+    }
+
+    function onGtransInput() {
+      const val = (document.getElementById("gtransInput").value || "").trim();
+      document.getElementById("gtransClearBtn").classList.toggle("hidden", !val);
+      if (!val) {
+        clearGtrans();
+        return;
+      }
+      if (gtransTimer) clearTimeout(gtransTimer);
+      gtransTimer = setTimeout(() => {
+        gtransTimer = null;
+        runGtransNow();
+      }, 300);
+    }
+
+    async function fetchGoogleTranslateRich(text, sl, tl) {
+      const q = (text || "").trim();
+      if (!q) return null;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4000);
+      try {
+        const url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=" + sl + "&tl=" + tl + "&dt=t&dt=bd&dt=qca&q=" + encodeURIComponent(q);
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timer);
+        if (!res.ok) return null;
+        const data = await res.json();
+
+        let mainText = "";
+        if (Array.isArray(data) && Array.isArray(data[0])) {
+          mainText = data[0].map((p) => (p && p[0]) ? p[0] : "").join("").trim();
+        }
+
+        let spellSuggestion = "";
+        if (Array.isArray(data) && Array.isArray(data[7]) && typeof data[7][1] === "string" && data[7][1].trim()) {
+          spellSuggestion = data[7][1].trim();
+        }
+
+        const dictGroups = [];
+        if (Array.isArray(data) && Array.isArray(data[1])) {
+          data[1].forEach((group) => {
+            if (!Array.isArray(group) || !group[0]) return;
+            const pos = String(group[0]);
+            const entries = [];
+            if (Array.isArray(group[2])) {
+              group[2].forEach((entry) => {
+                if (Array.isArray(entry) && entry[0]) {
+                  entries.push({
+                    term: String(entry[0]),
+                    rev: Array.isArray(entry[1]) ? entry[1].join(", ") : ""
+                  });
+                }
+              });
+            } else if (Array.isArray(group[1])) {
+              group[1].forEach((term) => {
+                if (term) entries.push({ term: String(term), rev: "" });
+              });
+            }
+            if (entries.length > 0) dictGroups.push({ pos, entries });
+          });
+        }
+
+        return { main: mainText, spellSuggestion, dictGroups };
+      } catch (e) {
+        clearTimeout(timer);
+        return null;
+      }
+    }
+
+    function renderGtransDict() {
+      const dictEl = document.getElementById("gtransDict");
+      if (!gtransLastDictGroups || gtransLastDictGroups.length === 0) {
+        dictEl.classList.add("hidden");
+        dictEl.classList.remove("flex");
+        dictEl.innerHTML = "";
+        return;
+      }
+
+      dictEl.innerHTML = "";
+      const title = document.createElement("div");
+      title.className = "text-xs font-bold text-slate-700";
+      title.textContent = "'" + gtransLastQuery + "'의 품사별 사전 뜻";
+      dictEl.appendChild(title);
+
+      let hasMore = false;
+      const maxPerGroup = gtransDictExpanded ? 20 : 3;
+
+      gtransLastDictGroups.forEach((grp) => {
+        const gDiv = document.createElement("div");
+        gDiv.className = "space-y-1";
+
+        const posEl = document.createElement("div");
+        posEl.className = "text-xs font-bold text-[#1565c0]";
+        posEl.textContent = grp.pos;
+        gDiv.appendChild(posEl);
+
+        const visible = grp.entries.slice(0, maxPerGroup);
+        if (grp.entries.length > maxPerGroup) hasMore = true;
+
+        visible.forEach((entry, idx) => {
+          const row = document.createElement("div");
+          row.className = "px-2.5 py-1.5 rounded-lg border-l-3 " +
+            (idx === 0 ? "bg-blue-50/70 border-l-4 border-[#1565c0]" : "bg-slate-50 border-l-4 border-transparent");
+
+          const termEl = document.createElement("div");
+          termEl.className = "text-sm font-bold text-slate-800 cursor-pointer hover:text-[#1565c0]";
+          termEl.textContent = entry.term;
+          termEl.title = "클릭하면 영어 발음 듣기";
+          termEl.onclick = () => {
+            if (!/[가-힣]/.test(entry.term)) speakText(entry.term);
+          };
+          row.appendChild(termEl);
+
+          if (entry.rev) {
+            const revEl = document.createElement("div");
+            revEl.className = "text-xs text-slate-500 mt-0.5";
+            revEl.textContent = entry.rev;
+            row.appendChild(revEl);
+          }
+          gDiv.appendChild(row);
+        });
+
+        dictEl.appendChild(gDiv);
+      });
+
+      if (hasMore || gtransDictExpanded) {
+        const moreBtn = document.createElement("button");
+        moreBtn.type = "button";
+        moreBtn.className = "self-center px-4 py-1 rounded-full border border-slate-300 bg-white hover:bg-slate-100 text-xs font-bold text-slate-600 mt-1";
+        moreBtn.textContent = gtransDictExpanded ? "접기 ▲" : "더보기 ▼";
+        moreBtn.onclick = () => {
+          gtransDictExpanded = !gtransDictExpanded;
+          renderGtransDict();
+        };
+        dictEl.appendChild(moreBtn);
+      }
+
+      dictEl.classList.remove("hidden");
+      dictEl.classList.add("flex");
+    }
+
+    async function runGtransNow() {
+      const inp = document.getElementById("gtransInput");
+      const out = document.getElementById("gtransOutput");
+      const slEl = document.getElementById("gtransSourceLang");
+      const tlEl = document.getElementById("gtransTargetLang");
+      const spellEl = document.getElementById("gtransSpell");
+      const addBtn = document.getElementById("btnGtransAddMemo");
+      const badge = document.getElementById("gtransDetectedBadge");
+
+      const text = (inp.value || "").trim();
+      if (!text) return;
+
+      const isKorean = /[가-힣]/.test(text);
+      let sl = slEl.value;
+      let tl = tlEl.value;
+
+      if (sl === "auto") {
+        sl = isKorean ? "ko" : "en";
+        tl = isKorean ? "en" : "ko";
+        tlEl.value = tl;
+      }
+
+      gtransLastTargetLang = tl;
+      badge.textContent = (sl === "ko" ? "한국어" : "영어") + " → " + (tl === "ko" ? "한국어" : "영어");
+
+      const mySeq = ++gtransSeq;
+      out.textContent = "⏳ 번역 중...";
+      out.className = "text-sm font-medium text-slate-400 min-h-[68px]";
+
+      const res = await fetchGoogleTranslateRich(text, sl, tl);
+      if (mySeq !== gtransSeq) return;
+
+      if (res && res.main) {
+        out.textContent = res.main;
+        out.className = "text-base font-bold text-slate-800 min-h-[68px] whitespace-pre-wrap break-words leading-relaxed";
+        gtransLastMain = res.main;
+        gtransLastQuery = text;
+        gtransDictExpanded = false;
+        gtransLastDictGroups = res.dictGroups || [];
+
+        if (sl === "ko") {
+          gtransLastKor = text;
+          gtransLastEng = res.main;
+        } else {
+          gtransLastEng = text;
+          gtransLastKor = res.main;
+        }
+
+        if (res.spellSuggestion && res.spellSuggestion.toLowerCase() !== text.toLowerCase()) {
+          spellEl.innerHTML = '이것을 찾으셨나요? <a href="#" id="gtransSpellLink" class="text-[#1565c0] font-bold underline">' +
+            escapeHtml(res.spellSuggestion) + '</a>';
+          spellEl.classList.remove("hidden");
+          document.getElementById("gtransSpellLink").onclick = (e) => {
+            e.preventDefault();
+            inp.value = res.spellSuggestion;
+            runGtransNow();
+          };
+        } else {
+          spellEl.classList.add("hidden");
+          spellEl.innerHTML = "";
+        }
+
+        addBtn.classList.remove("hidden");
+        renderGtransDict();
+      } else {
+        out.textContent = "번역에 실패했습니다. 잠시 후 다시 시도해주세요.";
+        out.className = "text-sm font-semibold text-red-600 min-h-[68px]";
+        gtransLastMain = "";
+        gtransLastDictGroups = [];
+        renderGtransDict();
+        addBtn.classList.add("hidden");
+      }
+    }
+
+    function speakGtransSource() {
+      const text = (document.getElementById("gtransInput").value || "").trim();
+      if (text && !/[가-힣]/.test(text)) speakText(text);
+      else if (gtransLastEng) speakText(gtransLastEng);
+    }
+
+    function speakGtransResult() {
+      if (gtransLastMain && !/[가-힣]/.test(gtransLastMain)) speakText(gtransLastMain);
+      else if (gtransLastEng) speakText(gtransLastEng);
+    }
+
+    function copyGtransResult() {
+      if (!gtransLastMain) return;
+      if (copyTextSafe(gtransLastMain)) {
+        showToast("번역 결과가 복사되었습니다.");
+      }
+    }
+
+    function addGtransToActiveNote() {
+      if (!gtransLastEng || !gtransLastKor) return;
+      appendTextToActiveWrongNote(gtransLastEng + " : " + gtransLastKor);
+    }
+
+    // =========================================================================
+    // 12. JSON BACKUP EXPORT & IMPORT
+    // =========================================================================
+    function exportBackupJson() {
+      const payload = {
+        app: "toeic_rc_studio",
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        state: appState
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "toeic_rc_backup_" + new Date().toISOString().slice(0, 10) + ".json";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast("📤 백업 JSON 파일을 다운로드했습니다.");
+    }
+
+    function importBackupJson(event) {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = "";
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const importedState = parsed.state || parsed;
+          if (!importedState || typeof importedState !== "object" || (!importedState.answers && !importedState.wrongNotes)) {
+            showToast("올바른 토익 RC 백업 파일이 아닙니다.");
+            return;
+          }
+          showConfirmModal(
+            "백업 데이터 불러오기",
+            "현재 저장된 풀이 기록과 오답노트를 불러온 파일의 데이터로 덮어쓸까요?",
+            () => {
+              appState = Object.assign({}, appState, importedState);
+              saveState();
+              populateTestSelects();
+              syncToggleUIs();
+              renderOmrList();
+              updateScoreBar();
+              renderWrongNotes();
+              showToast("📥 백업 데이터를 성공적으로 불러왔습니다!");
+            }
+          );
+        } catch (err) {
+          showToast("JSON 파일을 읽는 중 오류가 발생했습니다.");
+        }
+      };
+      reader.readAsText(file, "utf-8");
+    }
+
+    // =========================================================================
+    // 13. GLOBAL KEYBOARD SHORTCUTS
+    // =========================================================================
+    window.addEventListener("keydown", (e) => {
+      const tag = document.activeElement ? document.activeElement.tagName.toLowerCase() : "";
+      if (tag === "input" || tag === "textarea" || tag === "select") return;
+
+      if (e.code === "Escape") {
+        hideDragTransPopup();
+        cancelHoverTranslate();
+        return;
+      }
+
+      if (e.key === "t" || e.key === "T" || e.key === "ㅅ" || e.code === "KeyT") {
+        e.preventDefault();
+        focusQuickTranslator();
+      } else if (e.code === "ArrowLeft" && pdfDoc) {
+        changePdfPage(-1);
+      } else if (e.code === "ArrowRight" && pdfDoc) {
+        changePdfPage(1);
+      }
+    });
+
+    document.addEventListener("DOMContentLoaded", initApp);
+  </script>
+</body>
+</html>
