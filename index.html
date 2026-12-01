@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>토익 RC 실전 PDF 뷰어 &amp; 실시간 채점·오답노트·번역기</title>
+  <title>토익 RC·LC 실전 PDF 뷰어 &amp; 실시간 채점·오답노트·번역기</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
@@ -275,12 +275,12 @@
   <!-- ==================== 1. TOP HEADER BAR ==================== -->
   <header class="bg-white border-b border-slate-200 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 shadow-sm z-30">
     <div class="flex items-center gap-2.5 min-w-0">
-      <div class="w-8 h-8 rounded-lg bg-[#1565c0] text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-sm">
+      <div id="headerSectionBadge" class="w-8 h-8 rounded-lg bg-[#1565c0] text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-sm">
         RC
       </div>
       <div class="min-w-0">
         <h1 class="text-sm sm:text-base font-bold text-slate-800 truncate">
-          토익 RC 실전 PDF 뷰어 &amp; 실시간 채점·오답노트·번역기
+          토익 RC·LC 실전 PDF 뷰어 &amp; 실시간 채점·오답노트·번역기
         </h1>
         <div class="flex items-center gap-2 text-[11px] sm:text-xs text-slate-500">
           <span id="currentFileName" class="truncate max-w-[180px] sm:max-w-[280px] font-medium text-slate-600">PDF 파일을 열어주세요</span>
@@ -398,7 +398,7 @@
             📄
           </div>
           <div>
-            <h2 class="text-lg font-bold text-slate-800 mb-1">토익 RC 기출 PDF를 불러오세요</h2>
+            <h2 class="text-lg font-bold text-slate-800 mb-1">토익 RC·LC 기출 PDF를 불러오세요</h2>
             <p class="text-sm text-slate-500 leading-relaxed">
               이곳으로 PDF 파일을 드래그 앤 드롭하거나<br>아래 버튼을 눌러 파일을 선택할 수 있습니다.
             </p>
@@ -409,7 +409,7 @@
           </button>
           <div class="w-full bg-slate-50 rounded-xl p-3.5 text-left text-xs text-slate-600 space-y-1.5 border border-slate-200">
             <div class="font-bold text-slate-700">✨ 지원 기능 안내</div>
-            <div>• <b>Test 1~10 (1,000문제)</b> 정답표 완벽 내장 및 즉시 채점</div>
+            <div>• <b>RC·LC Test 1~10 (총 2,000문제)</b> 정답표 완벽 내장 및 즉시 채점</div>
             <div>• <b>단어 호버 해석</b>: PDF 영어 단어에 마우스를 올리면 뜻 표시</div>
             <div>• <b>드래그 문장 해석</b>: 영어 문장을 드래그하면 한국어 해석·발음·메모 저장</div>
             <div>• <b>오답노트 연동</b>: 틀린 문제와 현재 PDF 페이지 번호 자동 기록</div>
@@ -442,7 +442,18 @@
       <!-- ==================== TAB 1: OMR REALTIME GRADING ==================== -->
       <div id="panelOmr" class="flex-1 flex flex-col min-h-0 overflow-hidden">
         <!-- Test & Settings Controls -->
-        <div class="p-2.5 border-b border-slate-200 bg-white shrink-0">
+        <div class="p-2.5 border-b border-slate-200 bg-white space-y-2 shrink-0">
+          <!-- RC / LC Section Switcher -->
+          <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+            <button type="button" id="secBtnRc" onclick="switchSection('rc')"
+              class="py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-[#1565c0] text-white shadow-sm cursor-pointer">
+              📖 RC (101~200)
+            </button>
+            <button type="button" id="secBtnLc" onclick="switchSection('lc')"
+              class="py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-transparent text-slate-600 hover:bg-white cursor-pointer">
+              🎧 LC (1~100)
+            </button>
+          </div>
           <div class="flex items-center gap-1.5 flex-wrap">
             <select id="testSelect" onchange="onTestChange()"
               class="flex-1 min-w-[160px] py-2 px-3 rounded-lg border-2 border-[#90caf9] bg-white font-bold text-sm text-slate-800 focus:outline-none focus:border-[#1565c0] cursor-pointer">
@@ -472,7 +483,13 @@
       <div id="panelNotes" class="hidden flex-1 flex-col min-h-0 overflow-hidden">
         <!-- Filters & Controls -->
         <div class="p-3 border-b border-slate-200 bg-white space-y-2 shrink-0">
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-1.5">
+            <select id="notesSectionFilter" onchange="renderWrongNotes()"
+              class="py-1.5 px-2 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-700 focus:outline-none focus:border-[#1565c0]">
+              <option value="all">전체</option>
+              <option value="rc">RC</option>
+              <option value="lc">LC</option>
+            </select>
             <select id="notesTestFilter" onchange="renderWrongNotes()"
               class="py-1.5 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-700 focus:outline-none focus:border-[#1565c0]">
               <option value="all">전체 회차</option>
@@ -774,6 +791,19 @@
       10: "BACDCCBCCABDADDBDCBADCDBBDCAAADBBADCACBCADDACBDACBDBABDDBACBCCAABBDDDCBDBCDBDADCCDADACABDCBBCADCCBAB"
     };
 
+    const LC_ANSWER_KEYS = {
+      1: "ABBDCCBCCACCCBAAACBCABCACABACCBDBBACBACDCDACDBBCACDAABCCADBADCCADCBBDADACCBCBACABCABCDACABCABDBADCAD",
+      2: "ABCDCDAABBCCBABBACBCBABABCBACAABDCBACADCADDCBDBCAADACCACABBCABCBBCAADADCADBDBADDCDBAABCBDBADACABBCAB",
+      3: "DCDBBDAACBBACBAABBACCACABCBCCBCCBDBADDBDCBBDCDCADDCABDDDBACDABCCBCACBCCCAACBCCADBCCBDCAADCBDCAAACBCD",
+      4: "CDABCDABBACACCACBACCAACCCBCACBBACBBADCBCBDBBCACDADADCABABDBABBACDAACBBCABCADBDDADBCDDCDBBCBBCDCDDDCC",
+      5: "DACDABACCBBABCBABABCBABCCBCCAAACACCBABDAACBBDBDABADCDBCBCDCABBACBCBDBBACDBDBBDABCDDBCDBADBCCBBCDDACD",
+      6: "BADBCAAAACBCACABBBBCAACACBBAAAAABBBDCBADBACCCACBDBACCACCDBCADADBADCCBBADCCDABADCDABDBBDAABCBACDCACBD",
+      7: "DDABCCACBCAACBCCAAABAABBCAABBAACDCBACBCDBCDABBCDAADCBCCDCAABCCCBDCCCDCDCDCDDDBBCADCDBDBCAABCADBBCADB",
+      8: "DBDCBABABBCBBBACABCABCBBAACACCBACBBADDCABCBDAABCDDADBADCADCBABADBCBADDBACABCCADDBABCDCDCAABBDAACBBDC",
+      9: "CDCBACCABAACAABBACBACBAACBAAACCBADDCBCBACCADACBADCBACBCACCCDAADDCABDCDBADCBABCACABAACACBCCADBDCADDCD",
+      10: "DBCACAABCACCACCAAABBACBCCABCABCBCCCDBDBACDCCABCBACABACCCABADDABCABACDBBACAADCDBADBCAACCACABACDBADCAD"
+    };
+
     // Combined 283-page PDF page mapping (Test start pages & Part offsets)
     const TEST_START_PAGES = {
       1: 4, 2: 32, 3: 60, 4: 88, 5: 116,
@@ -796,6 +826,7 @@
     // 2. APPLICATION STATE
     // =========================================================================
     let appState = {
+      currentSection: "rc", // 'rc' | 'lc'
       currentTest: 1,
       partFilter: "all",
       instantGrade: true,
@@ -878,6 +909,7 @@
         if (parsed && typeof parsed === "object") {
           appState = Object.assign({}, appState, parsed);
           appState.partFilter = "all";
+          if (appState.currentSection !== "lc") appState.currentSection = "rc";
           if (!appState.answers || typeof appState.answers !== "object") appState.answers = {};
           if (!appState.gradedTests || typeof appState.gradedTests !== "object") appState.gradedTests = {};
           if (!appState.wrongNotes || typeof appState.wrongNotes !== "object") appState.wrongNotes = {};
@@ -900,20 +932,95 @@
       }
     }
 
-    function getCorrectAnswer(testNum, qNum) {
+    function getCurrentSection() {
+      return appState.currentSection === "lc" ? "lc" : "rc";
+    }
+
+    function getTestStorageKey(section, testNum) {
+      return (section === "lc" ? "lc-" : "") + String(testNum);
+    }
+
+    function getWrongNoteKey(section, testNum, qNum) {
+      return (section === "lc" ? "lc-" : "") + testNum + "-" + qNum;
+    }
+
+    function getQuestionRange(section) {
+      return section === "lc" ? { start: 1, end: 100 } : { start: 101, end: 200 };
+    }
+
+    function getChoicesForQuestion(section, qNum) {
+      // TOEIC LC Part 2 (7~31번)는 3지선다 (A, B, C)
+      if (section === "lc" && qNum >= 7 && qNum <= 31) {
+        return ["A", "B", "C"];
+      }
+      return ["A", "B", "C", "D"];
+    }
+
+    function getCorrectAnswer(testNum, qNum, section) {
+      const sec = section || getCurrentSection();
+      if (sec === "lc") {
+        const keyStr = LC_ANSWER_KEYS[testNum] || "";
+        const idx = qNum - 1;
+        return (idx >= 0 && idx < keyStr.length) ? keyStr[idx] : "";
+      }
       const keyStr = ANSWER_KEYS[testNum] || "";
       const idx = qNum - 101;
       return (idx >= 0 && idx < keyStr.length) ? keyStr[idx] : "";
     }
 
-    function getPartName(qNum) {
+    function getPartName(qNum, section) {
+      const sec = section || (qNum <= 100 ? "lc" : "rc");
+      if (sec === "lc") {
+        if (qNum <= 6) return "Part 1";
+        if (qNum <= 31) return "Part 2";
+        if (qNum <= 70) return "Part 3";
+        return "Part 4";
+      }
       if (qNum <= 130) return "Part 5";
       if (qNum <= 146) return "Part 6";
       return "Part 7";
     }
 
+    function updateSectionButtonsUI() {
+      const sec = getCurrentSection();
+      const rcBtn = document.getElementById("secBtnRc");
+      const lcBtn = document.getElementById("secBtnLc");
+      const badge = document.getElementById("headerSectionBadge");
+      if (rcBtn && lcBtn) {
+        if (sec === "rc") {
+          rcBtn.className = "py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-[#1565c0] text-white shadow-sm cursor-pointer";
+          lcBtn.className = "py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-transparent text-slate-600 hover:bg-white cursor-pointer";
+        } else {
+          rcBtn.className = "py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-transparent text-slate-600 hover:bg-white cursor-pointer";
+          lcBtn.className = "py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-[#5e35b1] text-white shadow-sm cursor-pointer";
+        }
+      }
+      if (badge) {
+        badge.textContent = sec.toUpperCase();
+        badge.className = sec === "lc"
+          ? "w-8 h-8 rounded-lg bg-[#5e35b1] text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-sm"
+          : "w-8 h-8 rounded-lg bg-[#1565c0] text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-sm";
+      }
+    }
+
+    function switchSection(sec) {
+      const next = sec === "lc" ? "lc" : "rc";
+      if (appState.currentSection === next) return;
+      appState.currentSection = next;
+      const range = getQuestionRange(next);
+      activeQuestionNum = range.start;
+      saveState();
+      updateSectionButtonsUI();
+      populateTestSelects();
+      renderOmrList();
+      const omrList = document.getElementById("omrListContainer");
+      if (omrList) omrList.scrollTop = 0;
+    }
+
     function initApp() {
       loadState();
+      activeQuestionNum = getQuestionRange(getCurrentSection()).start;
+      updateSectionButtonsUI();
       populateTestSelects();
       syncToggleUIs();
       updateSyncBanner();
@@ -929,19 +1036,25 @@
     function populateTestSelects() {
       const testSel = document.getElementById("testSelect");
       const filterSel = document.getElementById("notesTestFilter");
+      const prevFilterVal = filterSel ? filterSel.value : "all";
+      const sec = getCurrentSection();
+      const rangeLabel = sec === "lc" ? "1~100번" : "101~200번";
+      const secPrefix = sec.toUpperCase() + " 기출 TEST ";
+
       testSel.innerHTML = "";
       filterSel.innerHTML = '<option value="all">전체 회차</option>';
 
       for (let t = 1; t <= 10; t++) {
         const opt1 = document.createElement("option");
         opt1.value = String(t);
-        opt1.textContent = "기출 TEST " + t + " (101~200번)";
+        opt1.textContent = secPrefix + t + " (" + rangeLabel + ")";
         if (t === Number(appState.currentTest)) opt1.selected = true;
         testSel.appendChild(opt1);
 
         const opt2 = document.createElement("option");
         opt2.value = String(t);
         opt2.textContent = "TEST " + t;
+        if (prevFilterVal === String(t)) opt2.selected = true;
         filterSel.appendChild(opt2);
       }
     }
@@ -1249,7 +1362,7 @@
 
         buildPdfPageSlots();
 
-        const startPage = getMappedPageForTestAndPart(appState.currentTest, "all");
+        const startPage = getCurrentSection() === "rc" ? getMappedPageForTestAndPart(appState.currentTest, "all") : 1;
         const initialPage = (startPage <= pdfTotalPages) ? startPage : 1;
         scrollToPdfPage(initialPage);
 
@@ -1903,20 +2016,24 @@
     }
 
     function appendTextToActiveWrongNote(snippet) {
+      const sec = getCurrentSection();
       const t = Number(appState.currentTest);
-      const q = Number(activeQuestionNum) || 101;
-      const key = t + "-" + q;
-      const testAnswers = appState.answers[String(t)] || {};
+      const range = getQuestionRange(sec);
+      const q = Number(activeQuestionNum) || range.start;
+      const key = getWrongNoteKey(sec, t, q);
+      const tKey = getTestStorageKey(sec, t);
+      const testAnswers = appState.answers[tKey] || {};
       const myAns = testAnswers[String(q)] || "";
-      const correctAns = getCorrectAnswer(t, q);
+      const correctAns = getCorrectAnswer(t, q, sec);
 
       if (!appState.wrongNotes[key]) {
         appState.wrongNotes[key] = {
+          section: sec,
           test: t,
           q: q,
           myAnswer: myAns,
           correctAnswer: correctAns,
-          page: pdfDoc ? pdfCurrentPage : getMappedPageForTestAndPart(t, "all"),
+          page: pdfDoc ? pdfCurrentPage : (sec === "rc" ? getMappedPageForTestAndPart(t, "all") : 1),
           memo: snippet,
           updatedAt: Date.now()
         };
@@ -1928,7 +2045,7 @@
       saveState();
       renderWrongNotes();
       renderOmrList();
-      showToast("📝 TEST " + t + " - " + q + "번 오답노트 메모에 추가되었습니다!");
+      showToast("📝 " + sec.toUpperCase() + " TEST " + t + " - " + q + "번 오답노트 메모에 추가되었습니다!");
     }
 
     document.addEventListener("mousedown", (e) => {
@@ -1952,14 +2069,15 @@
     });
 
     // =========================================================================
-    // 9. TAB 1: OMR REALTIME GRADING LOGIC
+    // 9. TAB 1: OMR REALTIME GRADING LOGIC (RC & LC)
     // =========================================================================
     function onTestChange() {
+      const sec = getCurrentSection();
       appState.currentTest = parseInt(document.getElementById("testSelect").value, 10) || 1;
-      activeQuestionNum = 101;
+      activeQuestionNum = getQuestionRange(sec).start;
       saveState();
       renderOmrList();
-      if (pdfDoc) {
+      if (pdfDoc && sec === "rc") {
         const targetPage = getMappedPageForTestAndPart(appState.currentTest, "all");
         if (targetPage <= pdfTotalPages) jumpToPdfPage(targetPage);
       }
@@ -1979,7 +2097,9 @@
     }
 
     function gradeCurrentTestExamMode() {
-      const tKey = String(appState.currentTest);
+      const sec = getCurrentSection();
+      const t = Number(appState.currentTest);
+      const tKey = getTestStorageKey(sec, t);
       appState.gradedTests[tKey] = true;
       const testAns = appState.answers[tKey] || {};
       let addedCount = 0;
@@ -1988,9 +2108,9 @@
         Object.keys(testAns).forEach((qStr) => {
           const qNum = parseInt(qStr, 10);
           const myAns = testAns[qStr];
-          const correct = getCorrectAnswer(appState.currentTest, qNum);
+          const correct = getCorrectAnswer(t, qNum, sec);
           if (myAns && myAns !== correct) {
-            const added = ensureWrongNoteSaved(appState.currentTest, qNum, myAns, correct, false);
+            const added = ensureWrongNoteSaved(t, qNum, myAns, correct, false, sec);
             if (added) addedCount++;
           }
         });
@@ -1999,28 +2119,33 @@
       saveState();
       renderOmrList();
       renderWrongNotes();
-      showToast("TEST " + appState.currentTest + " 채점 완료!" + (addedCount > 0 ? " (오답 " + addedCount + "문제 자동 저장)" : ""));
+      showToast(sec.toUpperCase() + " TEST " + t + " 채점 완료!" + (addedCount > 0 ? " (오답 " + addedCount + "문제 자동 저장)" : ""));
     }
 
     function confirmResetCurrentTest() {
-      const t = appState.currentTest;
+      const sec = getCurrentSection();
+      const t = Number(appState.currentTest);
+      const tKey = getTestStorageKey(sec, t);
+      const label = sec.toUpperCase() + " TEST " + t;
       showConfirmModal(
-        "TEST " + t + " 풀이 초기화",
-        "기출 TEST " + t + "의 OMR 답안 기록을 모두 초기화할까요?\n(오답노트에 저장된 메모는 그대로 유지됩니다.)",
+        label + " 풀이 초기화",
+        label + "의 OMR 답안 기록을 모두 초기화할까요?\n(오답노트에 저장된 메모는 그대로 유지됩니다.)",
         () => {
-          delete appState.answers[String(t)];
-          delete appState.gradedTests[String(t)];
+          delete appState.answers[tKey];
+          delete appState.gradedTests[tKey];
           saveState();
           renderOmrList();
-          showToast("TEST " + t + " 답안이 초기화되었습니다.");
+          showToast(label + " 답안이 초기화되었습니다.");
         },
         true
       );
     }
 
     function onSelectOmrAnswer(qNum, choice) {
+      const sec = getCurrentSection();
       const t = Number(appState.currentTest);
-      const tKey = String(t);
+      const tKey = getTestStorageKey(sec, t);
+      const noteKey = getWrongNoteKey(sec, t, qNum);
       if (!appState.answers[tKey]) appState.answers[tKey] = {};
 
       activeQuestionNum = qNum;
@@ -2029,8 +2154,8 @@
       // 이미 선택한 답을 한 번 더 클릭하면 선택 취소
       if (appState.answers[tKey][qKey] === choice) {
         delete appState.answers[tKey][qKey];
-        if (appState.wrongNotes[t + "-" + qNum]) {
-          appState.wrongNotes[t + "-" + qNum].myAnswer = "";
+        if (appState.wrongNotes[noteKey]) {
+          appState.wrongNotes[noteKey].myAnswer = "";
         }
         saveState();
         renderOmrList();
@@ -2040,13 +2165,13 @@
 
       appState.answers[tKey][qKey] = choice;
 
-      const correct = getCorrectAnswer(t, qNum);
+      const correct = getCorrectAnswer(t, qNum, sec);
       const isGraded = appState.instantGrade || !!appState.gradedTests[tKey];
 
       if (isGraded && choice !== correct && appState.autoSaveWrong) {
-        ensureWrongNoteSaved(t, qNum, choice, correct, true);
-      } else if (appState.wrongNotes[t + "-" + qNum]) {
-        appState.wrongNotes[t + "-" + qNum].myAnswer = choice;
+        ensureWrongNoteSaved(t, qNum, choice, correct, true, sec);
+      } else if (appState.wrongNotes[noteKey]) {
+        appState.wrongNotes[noteKey].myAnswer = choice;
       }
 
       saveState();
@@ -2054,11 +2179,14 @@
       updateNotesBadge();
     }
 
-    function ensureWrongNoteSaved(testNum, qNum, myAns, correctAns, updatePage) {
-      const key = testNum + "-" + qNum;
-      const pageNum = pdfDoc ? pdfCurrentPage : getMappedPageForTestAndPart(testNum, getPartFilterFromQ(qNum));
+    function ensureWrongNoteSaved(testNum, qNum, myAns, correctAns, updatePage, section) {
+      const sec = section || getCurrentSection();
+      const key = getWrongNoteKey(sec, testNum, qNum);
+      const fallbackPage = sec === "rc" ? getMappedPageForTestAndPart(testNum, getPartFilterFromQ(qNum)) : 1;
+      const pageNum = pdfDoc ? pdfCurrentPage : fallbackPage;
       if (!appState.wrongNotes[key]) {
         appState.wrongNotes[key] = {
+          section: sec,
           test: testNum,
           q: qNum,
           myAnswer: myAns || "",
@@ -2083,19 +2211,21 @@
     }
 
     function toggleManualBookmark(qNum) {
+      const sec = getCurrentSection();
       const t = Number(appState.currentTest);
-      const key = t + "-" + qNum;
+      const tKey = getTestStorageKey(sec, t);
+      const key = getWrongNoteKey(sec, t, qNum);
       activeQuestionNum = qNum;
 
       if (appState.wrongNotes[key]) {
         delete appState.wrongNotes[key];
-        showToast("TEST " + t + " - " + qNum + "번을 오답노트에서 제거했습니다.");
+        showToast(sec.toUpperCase() + " TEST " + t + " - " + qNum + "번을 오답노트에서 제거했습니다.");
       } else {
-        const testAns = appState.answers[String(t)] || {};
+        const testAns = appState.answers[tKey] || {};
         const myAns = testAns[String(qNum)] || "";
-        const correct = getCorrectAnswer(t, qNum);
-        ensureWrongNoteSaved(t, qNum, myAns, correct, true);
-        showToast("💾 TEST " + t + " - " + qNum + "번이 오답노트에 저장되었습니다!");
+        const correct = getCorrectAnswer(t, qNum, sec);
+        ensureWrongNoteSaved(t, qNum, myAns, correct, true, sec);
+        showToast("💾 " + sec.toUpperCase() + " TEST " + t + " - " + qNum + "번이 오답노트에 저장되었습니다!");
       }
       saveState();
       renderOmrList();
@@ -2104,19 +2234,21 @@
 
     function renderOmrList() {
       const container = document.getElementById("omrListContainer");
+      const sec = getCurrentSection();
       const t = Number(appState.currentTest);
-      const tKey = String(t);
+      const tKey = getTestStorageKey(sec, t);
       const testAns = appState.answers[tKey] || {};
       const showGrade = appState.instantGrade || !!appState.gradedTests[tKey];
+      const range = getQuestionRange(sec);
 
       const frag = document.createDocumentFragment();
-      const choices = ["A", "B", "C", "D"];
 
-      for (let q = 101; q <= 200; q++) {
+      for (let q = range.start; q <= range.end; q++) {
         const myAns = testAns[String(q)] || "";
-        const correctAns = getCorrectAnswer(t, q);
-        const isSaved = !!appState.wrongNotes[t + "-" + q];
+        const correctAns = getCorrectAnswer(t, q, sec);
+        const isSaved = !!appState.wrongNotes[getWrongNoteKey(sec, t, q)];
         const isActive = (q === activeQuestionNum);
+        const choices = getChoicesForQuestion(sec, q);
 
         const row = document.createElement("div");
         row.className = "omr-row flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white border border-slate-200 transition " +
@@ -2135,7 +2267,7 @@
         numWrap.textContent = q + ".";
         row.appendChild(numWrap);
 
-        // Middle: A B C D Buttons
+        // Middle: A B C (D) Buttons
         const btnGroup = document.createElement("div");
         btnGroup.className = "flex items-center gap-1.5";
         choices.forEach((ch) => {
@@ -2237,16 +2369,22 @@
     function renderWrongNotes() {
       updateNotesBadge();
       const container = document.getElementById("wrongNotesContainer");
+      const secFilterEl = document.getElementById("notesSectionFilter");
+      const filterSection = secFilterEl ? secFilterEl.value : "all";
       const filterTest = document.getElementById("notesTestFilter").value;
       const keyword = (document.getElementById("notesSearchInput").value || "").trim().toLowerCase();
 
-      const allItems = Object.entries(appState.wrongNotes || {}).map(([key, item]) => Object.assign({ key }, item));
-      allItems.sort((a, b) => (a.test - b.test) || (a.q - b.q));
+      const allItems = Object.entries(appState.wrongNotes || {}).map(([key, item]) => {
+        const sec = item.section || (key.startsWith("lc-") || Number(item.q) <= 100 ? "lc" : "rc");
+        return Object.assign({ key, section: sec }, item);
+      });
+      allItems.sort((a, b) => (a.section.localeCompare(b.section)) || (a.test - b.test) || (a.q - b.q));
 
       const filtered = allItems.filter((item) => {
+        if (filterSection !== "all" && item.section !== filterSection) return false;
         if (filterTest !== "all" && String(item.test) !== filterTest) return false;
         if (keyword) {
-          const hay = ("test " + item.test + " " + item.q + " " + (item.memo || "")).toLowerCase();
+          const hay = (item.section + " test " + item.test + " " + item.q + " " + (item.memo || "")).toLowerCase();
           if (!hay.includes(keyword)) return false;
         }
         return true;
@@ -2274,24 +2412,31 @@
         const header = document.createElement("div");
         header.className = "flex items-center justify-between gap-2 flex-wrap";
 
+        const secLabel = item.section.toUpperCase();
+        const badgeBg = item.section === "lc" ? "bg-[#5e35b1]" : "bg-[#1565c0]";
         const titleWrap = document.createElement("div");
         titleWrap.className = "flex items-center gap-1.5";
         titleWrap.innerHTML =
-          '<span class="px-2 py-0.5 rounded-md bg-[#1565c0] text-white text-xs font-bold">TEST ' + item.test + ' - ' + item.q + '번</span>' +
-          '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-semibold">' + getPartName(item.q) + '</span>';
+          '<span class="px-2 py-0.5 rounded-md ' + badgeBg + ' text-white text-xs font-bold">' + secLabel + ' TEST ' + item.test + ' - ' + item.q + '번</span>' +
+          '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-semibold">' + getPartName(item.q, item.section) + '</span>';
 
         const actionWrap = document.createElement("div");
         actionWrap.className = "flex items-center gap-1.5";
 
+        const fallbackPage = item.section === "rc" ? (TEST_START_PAGES[item.test] || 1) : 1;
+        const targetPage = item.page || fallbackPage;
         const pageBtn = document.createElement("button");
         pageBtn.type = "button";
         pageBtn.className = "px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1565c0] border border-blue-200 text-xs font-bold transition";
-        pageBtn.textContent = "📄 문제 위치로 이동 (p." + (item.page || TEST_START_PAGES[item.test] || 1) + ")";
+        pageBtn.textContent = "📄 문제 위치로 이동 (p." + targetPage + ")";
         pageBtn.onclick = () => {
+          appState.currentSection = item.section;
           appState.currentTest = item.test;
           activeQuestionNum = item.q;
-          document.getElementById("testSelect").value = String(item.test);
-          jumpToPdfPage(item.page || TEST_START_PAGES[item.test] || 1);
+          updateSectionButtonsUI();
+          populateTestSelects();
+          renderOmrList();
+          jumpToPdfPage(targetPage);
         };
 
         const delBtn = document.createElement("button");
@@ -2320,7 +2465,7 @@
           const chosen = noteResolveChoices[item.key] || "";
           const btnRow = document.createElement("div");
           btnRow.className = "flex items-center gap-1.5";
-          ["A", "B", "C", "D"].forEach((ch) => {
+          getChoicesForQuestion(item.section, item.q).forEach((ch) => {
             const b = document.createElement("button");
             b.type = "button";
             b.textContent = ch;
@@ -2842,7 +2987,9 @@
             () => {
               appState = Object.assign({}, appState, importedState);
               appState.partFilter = "all";
+              if (appState.currentSection !== "lc") appState.currentSection = "rc";
               saveState();
+              updateSectionButtonsUI();
               populateTestSelects();
               syncToggleUIs();
               renderOmrList();
@@ -3167,6 +3314,7 @@
 
         appState = Object.assign({}, appState, importedState);
         appState.partFilter = "all";
+        if (appState.currentSection !== "lc") appState.currentSection = "rc";
         if (!appState.answers || typeof appState.answers !== "object") appState.answers = {};
         if (!appState.gradedTests || typeof appState.gradedTests !== "object") appState.gradedTests = {};
         if (!appState.wrongNotes || typeof appState.wrongNotes !== "object") appState.wrongNotes = {};
@@ -3176,6 +3324,7 @@
         clearCloudDirty();
         saveState(true);
 
+        updateSectionButtonsUI();
         populateTestSelects();
         syncToggleUIs();
         renderOmrList();
