@@ -273,7 +273,7 @@
 <body class="flex flex-col w-full bg-[#f4f6f9]">
 
   <!-- ==================== 1. TOP HEADER BAR ==================== -->
-  <header class="bg-white border-b border-slate-200 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 shadow-sm z-30">
+  <header id="topHeaderBar" class="bg-white border-b border-slate-200 px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 shadow-sm z-30">
     <div class="flex items-center gap-2.5 min-w-0">
       <div id="headerSectionBadge" class="w-8 h-8 rounded-lg bg-[#1565c0] text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-sm">
         RC
@@ -1149,6 +1149,10 @@
       if (!b) return;
       const isFs = document.fullscreenElement || document.webkitFullscreenElement;
       b.textContent = isFs ? "🗗 전체화면 해제" : "⛶ 전체화면";
+      // 전체화면일 때는 상단 헤더 바를 숨김
+      const hb = document.getElementById("topHeaderBar");
+      if (hb) hb.style.display = isFs ? "none" : "";
+      setTimeout(() => window.dispatchEvent(new Event("resize")), 50);
     }
     document.addEventListener("fullscreenchange", updateFullscreenBtn);
     document.addEventListener("webkitfullscreenchange", updateFullscreenBtn);
